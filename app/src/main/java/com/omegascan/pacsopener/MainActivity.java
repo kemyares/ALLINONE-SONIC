@@ -5,6 +5,10 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.DownloadManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -31,6 +35,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -45,6 +50,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -54,6 +60,7 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
@@ -62,13 +69,16 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 public class MainActivity extends Activity {
 
+    private static final String PACS_HOST   = "https://pacs.omegascaneg.com/viewer/";
     private static final String BASE_LIST   = "https://pacs.omegascaneg.com/viewer/#/list";
     private static final String BASE_VIEWER = "https://pacs.omegascaneg.com/viewer/#/viewer";
     private static final String GITHUB_RELEASES_API =
@@ -78,17 +88,35 @@ public class MainActivity extends Activity {
     public static final String KEY_LAST_LINK     = "last_share_link";
     private static final String KEY_LAST_NAME    = "last_patient_name";
     private static final String KEY_LAST_ID      = "last_patient_id";
+    private static final String KEY_LAST_MOD     = "last_patient_mod";
+    private static final String KEY_LAST_DATE    = "last_patient_date";
     private static final String KEY_HISTORY      = "unified_history_json";
     private static final String KEY_USE_INTERNAL = "use_internal_browser";
-    private static final int MAX_HISTORY         = 50;
+
+    // Settings Keys
+    private static final String SET_SMART_CACHE   = "set_smart_cache";
+    private static final String SET_ARABIC_NAME   = "set_arabic_name";
+    private static final String SET_ARABIC_DIGITS = "set_arabic_digits";
+    private static final String SET_KEEP_ALIVE    = "set_keep_alive";
+    private static final String SET_EXT_AUTO_SHARE = "set_ext_auto_share";
+    private static final String SET_WATCHER_AUTO  = "set_watcher_auto_share";
+
+    private static final int MAX_HISTORY = 100;
+    private static final int REQ_EXPORT_BACKUP = 2001;
+    private static final int REQ_IMPORT_BACKUP = 2002;
+    private static final String WATCHER_CHANNEL_ID = "sonic_kem_watcher";
 
     private SharedPreferences prefs;
     private float d;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Handler keepAliveHandler = new Handler(Looper.getMainLooper());
+    private final Handler watcherHandler = new Handler(Looper.getMainLooper());
 
     private boolean useInternalBrowser = true;
     private TextView btnModeInternal;
     private TextView btnModeExternal;
+    private View serverDot;
+    private TextView tvSessionBadge;
 
     // DownloadManager update tracking
     private long activeUpdateDownloadId = -1L;
@@ -105,7 +133,7 @@ public class MainActivity extends Activity {
     private String pendingFallbackQuery = "";
     private String pendingFallbackField = "";
 
-    // Background Share WebView Overlay
+    // Background Share / Watcher WebView Overlay
     private LinearLayout bgOverlay;
     private TextView tvBgStatus;
     private WebView bgWebView;
@@ -113,9 +141,22 @@ public class MainActivity extends Activity {
     private String currentTargetUrl = "";
     private String currentPatientId = "";
     private String currentPatientName = "";
+    private String currentStudyModality = "";
+    private String currentStudyDate = "";
+
+    // Batch Share Queue
+    private final List<String> batchQueue = new ArrayList<>();
+    private final List<String> batchResults = new ArrayList<>();
+    private boolean isBatchMode = false;
+
+    // Study Watcher State
+    private boolean isWatching = false;
+    private String watchingPatientId = "";
+    private int watchAttempts = 0;
 
     // Share UI on Search Page
     private Button btnShareViewer;
+    private Button btnWatchStudy;
     private LinearLayout progressCard;
     private TextView tvProgressStatus;
     private LinearLayout lastLinkCard;
@@ -130,7 +171,9 @@ public class MainActivity extends Activity {
     private EditText etHistorySearch;
     private TextView chipHistAll;
     private TextView chipHistShare;
+    private TextView chipHistPrivacy;
     private boolean historyShareOnly = false;
+    private boolean privacyMode = false;
     private LinearLayout historyListLayout;
     private boolean isHistoryDirty = true;
 
@@ -177,6 +220,27 @@ public class MainActivity extends Activity {
 
     private static final String[] MODALITY_ROW1 = {"CT", "MR", "CR"};
     private static final String[] MODALITY_ROW2 = {"DX", "US", "MG"};
+
+    private static final String WATCHER_CHECK_JS =
+            "(function() {" +
+            "  try {" +
+            "    var pass = document.querySelector('input[type=password]');" +
+            "    if (pass && pass.offsetParent !== null) { AndroidBgBridge.onWatcherLoginNeeded(); return; }" +
+            "    var bodyTxt = document.body ? document.body.innerText : '';" +
+            "    if (bodyTxt.indexOf('No items found') !== -1) { AndroidBgBridge.onWatcherResult(false, ''); return; }" +
+            "    var trs = Array.from(document.querySelectorAll('tbody tr, table tr')).filter(function(tr) {" +
+            "      var r = tr.getBoundingClientRect();" +
+            "      return r.width > 0 && r.height > 0 && tr.querySelectorAll('td').length >= 3 && (tr.innerText || '').trim().length > 5;" +
+            "    });" +
+            "    if (trs.length > 0) {" +
+            "      var tds = trs[0].querySelectorAll('td');" +
+            "      var name = tds.length >= 3 ? (tds[2].innerText || '').trim() : '';" +
+            "      AndroidBgBridge.onWatcherResult(true, name);" +
+            "    } else {" +
+            "      AndroidBgBridge.onWatcherResult(false, '');" +
+            "    }" +
+            "  } catch (e) { AndroidBgBridge.onWatcherResult(false, ''); }" +
+            "})();";
 
     private static final String EXTRACT_ID_FOR_SHARE_JS =
             "(function() {" +
@@ -227,11 +291,7 @@ public class MainActivity extends Activity {
             "  var fallbackDone = false;" +
             "  var fbQuery = '__FB_QUERY__';" +
             "  var fbField = '__FB_FIELD__';" +
-            "  function isVisible(el) {" +
-            "    if (!el) return false;" +
-            "    var r = el.getBoundingClientRect();" +
-            "    return r.width > 0 && r.height > 0;" +
-            "  }" +
+            "  function isVisible(el) { if (!el) return false; var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }" +
             "  function setInputVal(el, val) {" +
             "    el.focus();" +
             "    var desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');" +
@@ -254,10 +314,7 @@ public class MainActivity extends Activity {
             "        if (sel && fbField) {" +
             "          var opts = Array.from(sel.options);" +
             "          var match = opts.find(function(o) { return (o.text + ' ' + o.value).toLowerCase().indexOf(fbField) !== -1; });" +
-            "          if (match) {" +
-            "            sel.value = match.value;" +
-            "            sel.dispatchEvent(new Event('change', { bubbles: true }));" +
-            "          }" +
+            "          if (match) { sel.value = match.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }" +
             "        }" +
             "        setInputVal(target, fbQuery);" +
             "        var btns = Array.from(document.querySelectorAll('button, a, div')).filter(function(b) {" +
@@ -340,8 +397,7 @@ public class MainActivity extends Activity {
             "    if (!el) return;" +
             "    el.focus();" +
             "    const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');" +
-            "    if (desc && desc.set) desc.set.call(el, val);" +
-            "    else el.value = val;" +
+            "    if (desc && desc.set) desc.set.call(el, val); else el.value = val;" +
             "    el.dispatchEvent(new Event('input', { bubbles: true }));" +
             "    el.dispatchEvent(new Event('change', { bubbles: true }));" +
             "  }" +
@@ -376,24 +432,34 @@ public class MainActivity extends Activity {
             "    if (allLinks.length >= 2) return allLinks[1].href.trim();" +
             "    return null;" +
             "  }" +
-            "  function extractPatientName(row) {" +
+            "  function extractStudyMeta(row) {" +
+            "    let name = '', mod = '', sdate = '';" +
             "    try {" +
             "      const tds = Array.from(row.querySelectorAll('td'));" +
             "      const table = row.closest('table');" +
             "      if (table) {" +
             "        const ths = Array.from(table.querySelectorAll('thead th, tr th'));" +
-            "        const nameIdx = ths.findIndex(th => (th.innerText || '').trim().toLowerCase().includes('name'));" +
-            "        if (nameIdx >= 0 && tds[nameIdx]) {" +
-            "          const val = (tds[nameIdx].innerText || '').trim();" +
-            "          if (val.length > 1) return val;" +
-            "        }" +
+            "        ths.forEach((th, idx) => {" +
+            "          if (!tds[idx]) return;" +
+            "          const h = (th.innerText || '').trim().toLowerCase();" +
+            "          const v = (tds[idx].innerText || '').trim();" +
+            "          if (!name && h.includes('name') && v.length > 1) name = v;" +
+            "          if (!mod && h.includes('mod') && v.length >= 2) mod = v;" +
+            "          if (!sdate && h.includes('study') && h.includes('date') && v.length >= 6) sdate = v;" +
+            "        });" +
             "      }" +
-            "      if (tds.length >= 3) {" +
-            "        const fallback = (tds[2].innerText || '').trim();" +
-            "        if (fallback.length > 1) return fallback;" +
+            "      if (!name && tds.length >= 3) name = (tds[2].innerText || '').trim();" +
+            "      if (!mod) {" +
+            "        const rowTxt = (row.innerText || '').toUpperCase();" +
+            "        const m = rowTxt.match(/\\b(CT|MR|MRI|CR|DX|US|MG|XA|OT)\\b/);" +
+            "        if (m) mod = m[1];" +
+            "      }" +
+            "      if (!sdate) {" +
+            "        const dm = (row.innerText || '').match(/\\d{4}[\\/\\-]\\d{2}[\\/\\-]\\d{2}/);" +
+            "        if (dm) sdate = dm[0];" +
             "      }" +
             "    } catch (e) {}" +
-            "    return '';" +
+            "    return { name: name, mod: mod, sdate: sdate };" +
             "  }" +
             "  function findShareButton() {" +
             "    const all = Array.from(document.querySelectorAll('button, a, div, span, i, li'));" +
@@ -403,24 +469,11 @@ public class MainActivity extends Activity {
             "      if (!isVisible(el)) return false;" +
             "      const r = el.getBoundingClientRect();" +
             "      if (r.top > 350 || r.width > 120 || r.height > 120) return false;" +
-            "      const attrs = [" +
-            "        el.getAttribute('title')," +
-            "        el.getAttribute('aria-label')," +
-            "        el.getAttribute('data-original-title')," +
-            "        el.getAttribute('ng-click')," +
-            "        el.getAttribute('uib-tooltip')," +
-            "        el.getAttribute('tooltip')," +
-            "        typeof el.className === 'string' ? el.className : ''," +
-            "        el.id" +
-            "      ].join(' ').toLowerCase();" +
+            "      const attrs = [el.getAttribute('title'), el.getAttribute('aria-label'), el.getAttribute('data-original-title'), el.getAttribute('ng-click'), el.getAttribute('uib-tooltip'), el.getAttribute('tooltip'), typeof el.className === 'string' ? el.className : '', el.id].join(' ').toLowerCase();" +
             "      return attrs.includes('share') && !attrs.includes('unshare');" +
             "    });" +
             "    if (btn) return btn.closest('button, a, li') || btn;" +
-            "    btn = Array.from(document.querySelectorAll('button, a, li')).find(el => {" +
-            "      if (!isVisible(el)) return false;" +
-            "      const r = el.getBoundingClientRect();" +
-            "      return r.top < 350 && (el.textContent || '').trim().toLowerCase() === 'share';" +
-            "    });" +
+            "    btn = Array.from(document.querySelectorAll('button, a, li')).find(el => isVisible(el) && el.getBoundingClientRect().top < 350 && (el.textContent || '').trim().toLowerCase() === 'share');" +
             "    if (btn) return btn;" +
             "    const icons = Array.from(document.querySelectorAll('button, a, i, span, svg')).filter(el => {" +
             "      if (!isVisible(el)) return false;" +
@@ -430,27 +483,18 @@ public class MainActivity extends Activity {
             "    const unique = [];" +
             "    for (const el of icons) {" +
             "      const r = el.getBoundingClientRect();" +
-            "      if (!unique.some(u => Math.abs(u.r.left - r.left) < 12 && Math.abs(u.r.top - r.top) < 12)) {" +
-            "        unique.push({ el: el, r: r });" +
-            "      }" +
+            "      if (!unique.some(u => Math.abs(u.r.left - r.left) < 12 && Math.abs(u.r.top - r.top) < 12)) unique.push({ el: el, r: r });" +
             "    }" +
             "    unique.sort((a, b) => (Math.abs(a.r.top - b.r.top) > 15 ? a.r.top - b.r.top : a.r.left - b.r.left));" +
-            "    if (unique.length >= 7) {" +
-            "      const target = unique[6].el;" +
-            "      return target.closest('button, a, li') || target;" +
-            "    }" +
+            "    if (unique.length >= 7) { const target = unique[6].el; return target.closest('button, a, li') || target; }" +
             "    return null;" +
             "  }" +
             "  function selectFirstStudyRow() {" +
-            "    const trs = Array.from(document.querySelectorAll('tbody tr, table tr')).filter(tr => {" +
-            "      if (!isVisible(tr)) return false;" +
-            "      const tds = tr.querySelectorAll('td');" +
-            "      return tds.length >= 3 && (tr.innerText || '').trim().length > 5;" +
-            "    });" +
+            "    const trs = Array.from(document.querySelectorAll('tbody tr, table tr')).filter(tr => isVisible(tr) && tr.querySelectorAll('td').length >= 3 && (tr.innerText || '').trim().length > 5);" +
             "    if (trs.length > 0) {" +
             "      const firstRow = trs[0];" +
-            "      const pName = extractPatientName(firstRow);" +
-            "      if (pName) { try { AndroidBgBridge.onPatientNameFound(pName); } catch(e) {} }" +
+            "      const meta = extractStudyMeta(firstRow);" +
+            "      try { AndroidBgBridge.onStudyMetaFound(meta.name, meta.mod, meta.sdate); } catch(e) {}" +
             "      const cb = firstRow.querySelector('input[type=checkbox]');" +
             "      if (cb && !cb.checked) realClick(cb);" +
             "      const firstTd = firstRow.querySelector('td');" +
@@ -489,10 +533,7 @@ public class MainActivity extends Activity {
             "        }" +
             "        const bodyText = document.body ? document.body.innerText : '';" +
             "        if (bodyText.includes('Share Study/Patient') || bodyText.includes('Information of Share')) break;" +
-            "        if (selectFirstStudyRow()) {" +
-            "          await sleep(500);" +
-            "          break;" +
-            "        }" +
+            "        if (selectFirstStudyRow()) { await sleep(500); break; }" +
             "        await sleep(400);" +
             "      }" +
             "      if (!window.__sonicShareRunning) return;" +
@@ -506,25 +547,15 @@ public class MainActivity extends Activity {
             "          if (shareBtn) break;" +
             "          await sleep(300);" +
             "        }" +
-            "        if (!shareBtn) {" +
-            "          AndroidBgBridge.onError('لم يتم العثور على الفحص أو زر Share');" +
-            "          return;" +
-            "        }" +
+            "        if (!shareBtn) { AndroidBgBridge.onError('لم يتم العثور على الفحص أو زر Share'); return; }" +
             "        realClick(shareBtn);" +
-            "        for (let i = 0; i < 25; i++) {" +
-            "          await sleep(250);" +
-            "          if (document.body.innerText.includes('Share Study/Patient')) break;" +
-            "        }" +
+            "        for (let i = 0; i < 25; i++) { await sleep(250); if (document.body.innerText.includes('Share Study/Patient')) break; }" +
             "      }" +
             "      if (!window.__sonicShareRunning) return;" +
             "      if (document.body.innerText.includes('Share Study/Patient')) {" +
             "        sendStatus('جاري إنشاء رابط Viewer (90 يوم)...');" +
             "        const guest = Array.from(document.querySelectorAll('label, span, div')).find(el => isVisible(el) && el.innerText && el.innerText.trim() === 'Guest');" +
-            "        if (guest) {" +
-            "          realClick(guest);" +
-            "          const radio = guest.querySelector('input[type=radio]') || guest.previousElementSibling;" +
-            "          if (radio) realClick(radio);" +
-            "        }" +
+            "        if (guest) { realClick(guest); const radio = guest.querySelector('input[type=radio]') || guest.previousElementSibling; if (radio) realClick(radio); }" +
             "        await sleep(200);" +
             "        const days = Array.from(document.querySelectorAll('button, span, div, label')).find(el => isVisible(el) && el.innerText && el.innerText.trim() === '90 days');" +
             "        if (days) realClick(days);" +
@@ -538,24 +569,16 @@ public class MainActivity extends Activity {
             "        await sleep(500);" +
             "        const txt = document.body ? document.body.innerText : '';" +
             "        const prog = txt.match(/Sharing\\s+\\d+%/i);" +
-            "        if (prog) {" +
-            "          sendStatus('الموقع يجهز الرابط: ' + prog[0]);" +
-            "          continue;" +
-            "        }" +
+            "        if (prog) { sendStatus('الموقع يجهز الرابط: ' + prog[0]); continue; }" +
             "        if (!txt.includes('Information of Share')) continue;" +
             "        found = findViewerUrl();" +
             "        if (found) break;" +
             "      }" +
-            "      if (found && window.__sonicShareRunning) {" +
-            "        AndroidBgBridge.onShareUrlFound(found);" +
-            "      } else if (window.__sonicShareRunning) {" +
-            "        AndroidBgBridge.onError('لم يتم العثور على رابط Viewer — تأكد من رقم المريض');" +
-            "      }" +
+            "      if (found && window.__sonicShareRunning) AndroidBgBridge.onShareUrlFound(found);" +
+            "      else if (window.__sonicShareRunning) AndroidBgBridge.onError('لم يتم العثور على رابط Viewer — تأكد من رقم المريض');" +
             "    } catch (e) {" +
             "      if (window.__sonicShareRunning) AndroidBgBridge.onError('حدث خطأ أثناء الاستخراج، حاول مرة أخرى');" +
-            "    } finally {" +
-            "      window.__sonicShareRunning = false;" +
-            "    }" +
+            "    } finally { window.__sonicShareRunning = false; }" +
             "  }" +
             "  run();" +
             "})();";
@@ -567,6 +590,7 @@ public class MainActivity extends Activity {
         useInternalBrowser = prefs.getBoolean(KEY_USE_INTERNAL, true);
         d = getResources().getDisplayMetrics().density;
 
+        createNotificationChannel();
         buildProUI();
         setupInternalBrowserOverlay();
         setupBackgroundWebView();
@@ -575,14 +599,676 @@ public class MainActivity extends Activity {
         refreshLastLink();
         updateHistoryCountOnly();
         switchTab(true);
+        pingPacsServer();
+        startSessionKeepAliveLoop();
         checkForGitHubUpdate(false);
+        handleIncomingIntent(getIntent());
     }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+
+    // ==================== INCOMING INTENTS (DEEP LINK / SHARE / WIDGET) ====================
+
+    private void handleIncomingIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+
+        // 1. Widget Actions
+        String widgetAction = intent.getStringExtra("widget_action");
+        if ("focus_search".equals(widgetAction)) {
+            switchTab(true);
+            etPatientId.requestFocus();
+            handler.postDelayed(() -> {
+                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(etPatientId, InputMethodManager.SHOW_IMPLICIT);
+            }, 250);
+            return;
+        } else if ("open_today".equals(widgetAction)) {
+            launchUrl(BASE_LIST + "?studydate=today", "فحوصات اليوم", "List", "", "", "", "");
+            return;
+        }
+
+        // 2. Deep Linking (pacs.omegascaneg.com)
+        if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
+            String url = intent.getData().toString();
+            if (url.contains("pacs.omegascaneg.com")) {
+                launchUrl(url, "رابط PACS مباشر", "Viewer", "", "", "", "");
+                return;
+            }
+        }
+
+        // 3. External Share / Text Selection
+        String sharedText = null;
+        if (Intent.ACTION_SEND.equals(action) && "text/plain".equals(intent.getType())) {
+            sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+        } else if ("android.intent.action.PROCESS_TEXT".equals(action)) {
+            CharSequence cs = intent.getCharSequenceExtra("android.intent.extra.PROCESS_TEXT");
+            if (cs != null) sharedText = cs.toString();
+        }
+
+        if (sharedText != null && !sharedText.trim().isEmpty()) {
+            String cleaned = normalizeDigits(sharedText.trim());
+            if (cleaned.startsWith("http") && cleaned.contains("pacs.omegascaneg.com")) {
+                launchUrl(cleaned, "رابط PACS مشترك", "Viewer", "", "", "", "");
+            } else {
+                switchTab(true);
+                etPatientId.setText(cleaned);
+                etPatientId.setSelection(cleaned.length());
+                if (isSettingEnabled(SET_EXT_AUTO_SHARE, false)) {
+                    handler.postDelayed(this::startBatchOrSingleShare, 300);
+                } else {
+                    handler.postDelayed(this::openViewer, 300);
+                }
+            }
+        }
+    }
+
+    // ==================== SETTINGS & PREFERENCES ====================
+
+    private boolean isSettingEnabled(String key, boolean def) {
+        return prefs.getBoolean(key, def);
+    }
+
+    private void showSettingsDialog() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setBackgroundColor(Color.parseColor("#0F172A"));
+        box.setPadding(dp(18), dp(16), dp(18), dp(16));
+
+        TextView tvHead = new TextView(this);
+        tvHead.setText("إعدادات ومميزات SONIC KEM");
+        tvHead.setTextColor(Color.parseColor("#38BDF8"));
+        tvHead.setTextSize(16f);
+        tvHead.setTypeface(null, Typeface.BOLD);
+        tvHead.setPadding(0, 0, 0, dp(12));
+        box.addView(tvHead);
+
+        box.addView(makeSettingSwitch("اكتشاف الروابط المكررة (Smart Cache)",
+                "ينبهك لو الكود له رابط Share محفوظ بالفعل", SET_SMART_CACHE, true));
+        box.addView(makeSettingSwitch("تحويل الاسم العربي لإنجليزي تلقائياً",
+                "مثال: احمد محمد ← AHMED MOHAMED", SET_ARABIC_NAME, true));
+        box.addView(makeSettingSwitch("تحويل الأرقام العربية لإنجليزي تلقائياً",
+                "تحويل ٢٢١١٤ ← 22114 وتنظيف المسافات", SET_ARABIC_DIGITS, true));
+        box.addView(makeSettingSwitch("حفظ جلسة الدخول (Session Keep-Alive)",
+                "Ping خفيف كل 5 دقائق لمنع فصل الجلسة", SET_KEEP_ALIVE, true));
+        box.addView(makeSettingSwitch("مراقب الفحص: استخراج تلقائي للرابط",
+                "يستخرج رابط Share فوراً أول ما الفحص ينزل", SET_WATCHER_AUTO, true));
+        box.addView(makeSettingSwitch("المشاركة الخارجية: استخراج رابط بدلاً من الفتح",
+                "عند تحديد كود من واتساب يستخرج رابطه تلقائياً", SET_EXT_AUTO_SHARE, false));
+
+        // Tools Section
+        TextView tvTools = new TextView(this);
+        tvTools.setText("أدوات الصيانة والنسخ الاحتياطي");
+        tvTools.setTextColor(Color.parseColor("#94A3B8"));
+        tvTools.setTextSize(12.5f);
+        tvTools.setTypeface(null, Typeface.BOLD);
+        tvTools.setPadding(0, dp(14), 0, dp(8));
+        box.addView(tvTools);
+
+        Button btnClearCache = makeDialogActionBtn("مسح الكاش السريع (بدون مسح تسجيل الدخول)", "#0369A1");
+        btnClearCache.setOnClickListener(v -> quickClearCache());
+        box.addView(btnClearCache);
+
+        LinearLayout backupRow = new LinearLayout(this);
+        backupRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        brLp.topMargin = dp(8);
+        backupRow.setLayoutParams(brLp);
+
+        Button btnExport = makeDialogActionBtn("تصدير السجل (Backup)", "#059669");
+        btnExport.setLayoutParams(new LinearLayout.LayoutParams(0, dp(42), 1f));
+        btnExport.setOnClickListener(v -> startExportHistory());
+
+        Button btnImport = makeDialogActionBtn("استيراد السجل", "#7C3AED");
+        LinearLayout.LayoutParams impLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        impLp.setMarginStart(dp(8));
+        btnImport.setLayoutParams(impLp);
+        btnImport.setOnClickListener(v -> startImportHistory());
+
+        backupRow.addView(btnExport);
+        backupRow.addView(btnImport);
+        box.addView(backupRow);
+
+        Button btnShowBg = makeDialogActionBtn("فتح شاشة الخلفية (تسجيل الدخول اليدوي)", "#1E293B");
+        LinearLayout.LayoutParams bgLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
+        bgLp.topMargin = dp(8);
+        btnShowBg.setLayoutParams(bgLp);
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setView(sv)
+                .setPositiveButton("إغلاق", null)
+                .create();
+
+        btnShowBg.setOnClickListener(v -> {
+            dlg.dismiss();
+            showBackgroundOverlay();
+        });
+        box.addView(btnShowBg);
+
+        sv.addView(box);
+        dlg.show();
+    }
+
+    private LinearLayout makeSettingSwitch(String title, String subtitle, String prefKey, boolean defVal) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(roundedBg(Color.parseColor("#111827"), 12, Color.parseColor("#1E293B"), 1));
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(8);
+        row.setLayoutParams(lp);
+
+        LinearLayout txtCol = new LinearLayout(this);
+        txtCol.setOrientation(LinearLayout.VERTICAL);
+        txtCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView tvT = new TextView(this);
+        tvT.setText(title);
+        tvT.setTextColor(Color.parseColor("#F8FAFC"));
+        tvT.setTextSize(13f);
+        tvT.setTypeface(null, Typeface.BOLD);
+
+        TextView tvS = new TextView(this);
+        tvS.setText(subtitle);
+        tvS.setTextColor(Color.parseColor("#64748B"));
+        tvS.setTextSize(11f);
+
+        txtCol.addView(tvT);
+        txtCol.addView(tvS);
+
+        Switch sw = new Switch(this);
+        sw.setChecked(isSettingEnabled(prefKey, defVal));
+        sw.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            prefs.edit().putBoolean(prefKey, isChecked).apply();
+            if (SET_KEEP_ALIVE.equals(prefKey)) {
+                if (isChecked) startSessionKeepAliveLoop();
+                else keepAliveHandler.removeCallbacksAndMessages(null);
+            }
+        });
+
+        row.addView(txtCol);
+        row.addView(sw);
+        return row;
+    }
+
+    private Button makeDialogActionBtn(String text, String hexColor) {
+        Button btn = new Button(this);
+        btn.setText(text);
+        btn.setAllCaps(false);
+        btn.setTextColor(Color.WHITE);
+        btn.setTextSize(12.5f);
+        btn.setTypeface(null, Typeface.BOLD);
+        btn.setBackground(roundedBg(Color.parseColor(hexColor), 10, 0, 0));
+        btn.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+        return btn;
+    }
+
+    private void quickClearCache() {
+        try {
+            if (internalWebView != null) internalWebView.clearCache(true);
+            if (bgWebView != null) bgWebView.clearCache(true);
+            Toast.makeText(this, "تم مسح الكاش بنجاح مع الاحتفاظ بتسجيل الدخول", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "تعذر مسح الكاش", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ==================== BACKUP EXPORT / IMPORT ====================
+
+    private void startExportHistory() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            String dateTag = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(new Date());
+            intent.putExtra(Intent.EXTRA_TITLE, "SONIC_KEM_History_" + dateTag + ".json");
+            startActivityForResult(intent, REQ_EXPORT_BACKUP);
+        } catch (Exception e) {
+            copyToClipboard(prefs.getString(KEY_HISTORY, "[]"));
+            Toast.makeText(this, "تم نسخ السجل للحافظة كبديل للتصدير", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void startImportHistory() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, REQ_IMPORT_BACKUP);
+        } catch (Exception e) {
+            Toast.makeText(this, "تعذر فتح متصفح الملفات", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+
+        if (requestCode == REQ_EXPORT_BACKUP) {
+            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                if (os != null) {
+                    String json = prefs.getString(KEY_HISTORY, "[]");
+                    os.write(json.getBytes(StandardCharsets.UTF_8));
+                    os.flush();
+                    Toast.makeText(this, "تم حفظ النسخة الاحتياطية للسجل بنجاح!", Toast.LENGTH_LONG).show();
+                }
+            } catch (Exception e) {
+                Toast.makeText(this, "فشل حفظ الملف", Toast.LENGTH_SHORT).show();
+            }
+        } else if (requestCode == REQ_IMPORT_BACKUP) {
+            try (InputStream is = getContentResolver().openInputStream(uri)) {
+                if (is != null) {
+                    BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                    JSONArray imported = new JSONArray(sb.toString());
+                    prefs.edit().putString(KEY_HISTORY, imported.toString()).apply();
+                    isHistoryDirty = true;
+                    updateHistoryCountOnly();
+                    if (historyPage != null && historyPage.getVisibility() == View.VISIBLE) {
+                        loadHistory(etHistorySearch != null ? etHistorySearch.getText().toString() : "");
+                    }
+                    Toast.makeText(this, "تم استيراد " + imported.length() + " عنصر بنجاح!", Toast.LENGTH_LONG).show();
+                }
+            } catch (Exception e) {
+                Toast.makeText(this, "ملف النسخة الاحتياطية غير صالح", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    // ==================== SERVER PING & SESSION KEEP-ALIVE ====================
+
+    private void pingPacsServer() {
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            boolean online = false;
+            try {
+                conn = (HttpURLConnection) new URL(PACS_HOST).openConnection();
+                conn.setRequestMethod("HEAD");
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                int code = conn.getResponseCode();
+                online = (code >= 200 && code < 500);
+            } catch (Exception ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+            final boolean isOnline = online;
+            runOnUiThread(() -> {
+                if (serverDot != null) {
+                    serverDot.setBackground(roundedBg(
+                            Color.parseColor(isOnline ? "#10B981" : "#EF4444"), 10, 0, 0));
+                }
+                updateSessionBadge(isOnline);
+            });
+        }).start();
+    }
+
+    private void updateSessionBadge(boolean serverOnline) {
+        if (tvSessionBadge == null) return;
+        String cookies = CookieManager.getInstance().getCookie(PACS_HOST);
+        boolean hasSession = cookies != null && !cookies.trim().isEmpty();
+        if (!serverOnline) {
+            tvSessionBadge.setText("السيرفر غير متصل");
+            tvSessionBadge.setTextColor(Color.parseColor("#FCA5A5"));
+        } else if (hasSession) {
+            tvSessionBadge.setText("جلسة نشطة");
+            tvSessionBadge.setTextColor(Color.parseColor("#6EE7B7"));
+        } else {
+            tvSessionBadge.setText("سجّل دخولك");
+            tvSessionBadge.setTextColor(Color.parseColor("#FDE68A"));
+        }
+    }
+
+    private void startSessionKeepAliveLoop() {
+        keepAliveHandler.removeCallbacksAndMessages(null);
+        if (!isSettingEnabled(SET_KEEP_ALIVE, true)) return;
+        keepAliveHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (isSettingEnabled(SET_KEEP_ALIVE, true)) {
+                    pingPacsServer();
+                    if (!isExtracting && !isWatching && bgWebView != null) {
+                        String cookies = CookieManager.getInstance().getCookie(PACS_HOST);
+                        if (cookies != null && !cookies.isEmpty()) {
+                            bgWebView.evaluateJavascript("fetch('" + PACS_HOST + "').catch(()=>{});", null);
+                        }
+                    }
+                    keepAliveHandler.postDelayed(this, 5 * 60 * 1000L);
+                }
+            }
+        }, 5 * 60 * 1000L);
+    }
+
+    // ==================== ARABIC DIGITS & ARABIC NAME TRANSLITERATION ====================
+
+    private String normalizeDigits(String input) {
+        if (input == null) return "";
+        if (!isSettingEnabled(SET_ARABIC_DIGITS, true)) return input.trim();
+        char[] chars = input.toCharArray();
+        for (int i = 0; i < chars.length; i++) {
+            char c = chars[i];
+            if (c >= '\u0660' && c <= '\u0669') chars[i] = (char) ('0' + (c - '\u0660'));
+            else if (c >= '\u06F0' && c <= '\u06F9') chars[i] = (char) ('0' + (c - '\u06F0'));
+        }
+        return new String(chars).replace('\u00A0', ' ').replaceAll("\\s+", " ").trim();
+    }
+
+    private String transliterateArabicName(String input) {
+        if (input == null || input.trim().isEmpty()) return "";
+        if (!isSettingEnabled(SET_ARABIC_NAME, true)) return input.trim();
+        boolean hasArabic = false;
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c >= 0x0600 && c <= 0x06FF) { hasArabic = true; break; }
+        }
+        if (!hasArabic) return input.trim();
+
+        Map<String, String> commonNames = new LinkedHashMap<>();
+        commonNames.put("محمد", "MOHAMED");
+        commonNames.put("احمد", "AHMED");
+        commonNames.put("أحمد", "AHMED");
+        commonNames.put("محمود", "MAHMOUD");
+        commonNames.put("مصطفى", "MOSTAFA");
+        commonNames.put("مصطفي", "MOSTAFA");
+        commonNames.put("يوسف", "YOUSSEF");
+        commonNames.put("عبدالله", "ABDALLAH");
+        commonNames.put("عبدالرحمن", "ABDELRAHMAN");
+        commonNames.put("ابراهيم", "IBRAHIM");
+        commonNames.put("إبراهيم", "IBRAHIM");
+        commonNames.put("خالد", "KHALED");
+        commonNames.put("عمر", "OMAR");
+        commonNames.put("علي", "ALI");
+        commonNames.put("على", "ALI");
+        commonNames.put("حسن", "HASSAN");
+        commonNames.put("حسين", "HUSSEIN");
+        commonNames.put("طارق", "TAREK");
+        commonNames.put("كريم", "KARIM");
+        commonNames.put("سارة", "SARA");
+        commonNames.put("ساره", "SARA");
+        commonNames.put("فاطمة", "FATMA");
+        commonNames.put("فاطمه", "FATMA");
+        commonNames.put("مريم", "MARIAM");
+        commonNames.put("نور", "NOUR");
+        commonNames.put("منى", "MONA");
+        commonNames.put("مني", "MONA");
+        commonNames.put("هبة", "HEBA");
+        commonNames.put("هبه", "HEBA");
+        commonNames.put("آية", "AYA");
+        commonNames.put("ايه", "AYA");
+        commonNames.put("السيد", "ELSAYED");
+        commonNames.put("سيد", "SAYED");
+
+        String[] words = input.trim().split("\\s+");
+        StringBuilder out = new StringBuilder();
+        for (int w = 0; w < words.length; w++) {
+            if (w > 0) out.append(" ");
+            String word = words[w];
+            if (commonNames.containsKey(word)) {
+                out.append(commonNames.get(word));
+            } else {
+                for (int i = 0; i < word.length(); i++) {
+                    char c = word.charAt(i);
+                    switch (c) {
+                        case 'ا': case 'أ': case 'إ': case 'آ': out.append("A"); break;
+                        case 'ب': out.append("B"); break;
+                        case 'ت': case 'ة': out.append("T"); break;
+                        case 'ث': out.append("TH"); break;
+                        case 'ج': out.append("G"); break;
+                        case 'ح': case 'ه': out.append("H"); break;
+                        case 'خ': out.append("KH"); break;
+                        case 'د': out.append("D"); break;
+                        case 'ذ': case 'ز': case 'ظ': out.append("Z"); break;
+                        case 'ر': out.append("R"); break;
+                        case 'س': case 'ص': out.append("S"); break;
+                        case 'ش': out.append("SH"); break;
+                        case 'ض': out.append("D"); break;
+                        case 'ط': out.append("T"); break;
+                        case 'ع': out.append("A"); break;
+                        case 'غ': out.append("GH"); break;
+                        case 'ف': out.append("F"); break;
+                        case 'ق': out.append("Q"); break;
+                        case 'ك': out.append("K"); break;
+                        case 'ل': out.append("L"); break;
+                        case 'م': out.append("M"); break;
+                        case 'ن': out.append("N"); break;
+                        case 'و': out.append("O"); break;
+                        case 'ي': case 'ى': out.append("Y"); break;
+                        default: out.append(c); break;
+                    }
+                }
+            }
+        }
+        return out.toString().trim();
+    }
+
+    // ==================== STUDY WATCHER ====================
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel ch = new NotificationChannel(
+                    WATCHER_CHANNEL_ID, "مراقب نزول الفحوصات", NotificationManager.IMPORTANCE_HIGH);
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.createNotificationChannel(ch);
+        }
+    }
+
+    private void sendWatcherNotification(String title, String body) {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            Intent intent = new Intent(this, MainActivity.class);
+            intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getActivity(this, 303, intent, flags);
+
+            Notification.Builder nb = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(this, WATCHER_CHANNEL_ID)
+                    : new Notification.Builder(this);
+            nb.setContentTitle(title)
+                    .setContentText(body)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi);
+            nm.notify(303, nb.build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void toggleStudyWatcher() {
+        if (isWatching) {
+            stopStudyWatcher();
+            Toast.makeText(this, "تم إيقاف مراقبة الفحص", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String rawId = normalizeDigits(etPatientId.getText().toString());
+        if (rawId.isEmpty()) {
+            Toast.makeText(this, "أدخل كود المريض أولاً لتشغيل المراقبة", Toast.LENGTH_SHORT).show();
+            etPatientId.requestFocus();
+            return;
+        }
+        if (isExtracting) {
+            Toast.makeText(this, "أوقف الاستخراج الحالي أولاً", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        watchingPatientId = rawId.split("[\\s,]+")[0].trim();
+        isWatching = true;
+        watchAttempts = 0;
+        btnWatchStudy.setText("إيقاف المراقبة (" + watchingPatientId + ")");
+        btnWatchStudy.setBackground(roundedBg(Color.parseColor("#B91C1C"), 12, 0, 0));
+        progressCard.setVisibility(View.VISIBLE);
+        tvProgressStatus.setText("جاري مراقبة نزول الفحص " + watchingPatientId + "...");
+        runWatcherCycle();
+    }
+
+    private void runWatcherCycle() {
+        if (!isWatching) return;
+        watchAttempts++;
+        tvProgressStatus.setText("مراقبة الكود " + watchingPatientId + " (محاولة #" + watchAttempts + ")...");
+        String watchUrl = BASE_LIST + "?patientid=" + encode(watchingPatientId);
+        bgWebView.stopLoading();
+        bgWebView.loadUrl("about:blank");
+        watcherHandler.postDelayed(() -> {
+            if (isWatching) bgWebView.loadUrl(watchUrl);
+        }, 200);
+    }
+
+    private void stopStudyWatcher() {
+        isWatching = false;
+        watcherHandler.removeCallbacksAndMessages(null);
+        if (btnWatchStudy != null) {
+            btnWatchStudy.setText("مراقبة نزول الفحص");
+            btnWatchStudy.setBackground(roundedBg(Color.parseColor("#0F766E"), 12, 0, 0));
+        }
+        if (!isExtracting && progressCard != null) {
+            progressCard.setVisibility(View.GONE);
+        }
+    }
+
+    // ==================== SMART CACHE & BATCH SHARE ====================
+
+    private JSONObject findExistingShareInHistory(String patientId) {
+        if (patientId == null || patientId.isEmpty()) return null;
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_HISTORY, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject obj = arr.optJSONObject(i);
+                if (obj != null
+                        && patientId.equalsIgnoreCase(obj.optString("id", "").trim())
+                        && !obj.optString("share_link", "").isEmpty()) {
+                    return obj;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private void startBatchOrSingleShare() {
+        if (isExtracting) {
+            Toast.makeText(this, "جاري الاستخراج — يمكنك الضغط على إيقاف لتغيير الكود", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (isWatching) stopStudyWatcher();
+
+        String rawId = normalizeDigits(etPatientId.getText().toString());
+        if (rawId.isEmpty()) {
+            Toast.makeText(this, "من فضلك أدخل رقم المريض أولاً", Toast.LENGTH_SHORT).show();
+            etPatientId.requestFocus();
+            return;
+        }
+        etPatientId.setText(rawId);
+
+        String[] parts = rawId.split("[\\s,]+");
+        List<String> validIds = new ArrayList<>();
+        for (String p : parts) {
+            if (!p.trim().isEmpty()) validIds.add(p.trim());
+        }
+        if (validIds.isEmpty()) return;
+
+        // Single ID: check Smart Cache first
+        if (validIds.size() == 1 && isSettingEnabled(SET_SMART_CACHE, true)) {
+            JSONObject cached = findExistingShareInHistory(validIds.get(0));
+            if (cached != null) {
+                String cLink = cached.optString("share_link", "");
+                String cName = cached.optString("name", "");
+                String cMod = cached.optString("modality", "");
+                String cDate = cached.optString("study_date", "");
+                new AlertDialog.Builder(this)
+                        .setTitle("الرابط موجود بالفعل في السجل")
+                        .setMessage("تم استخراج رابط للمريض " + (!cName.isEmpty() ? cName : validIds.get(0)) + " مسبقاً.\nهل تريد نسخه الآن أم إعادة استخراجه؟")
+                        .setPositiveButton("نسخ الرابط", (d1, w) -> copyToClipboard(cLink))
+                        .setNeutralButton("واتساب", (d1, w) -> shareToWhatsApp(buildShareMessage(cName, validIds.get(0), cMod, cDate, cLink)))
+                        .setNegativeButton("إعادة استخراج", (d1, w) -> beginSingleExtraction(validIds.get(0)))
+                        .show();
+                return;
+            }
+        }
+
+        batchQueue.clear();
+        batchResults.clear();
+        if (validIds.size() > 1) {
+            isBatchMode = true;
+            batchQueue.addAll(validIds);
+            Toast.makeText(this, "بدء الاستخراج الجماعي لـ " + validIds.size() + " فحوصات...", Toast.LENGTH_SHORT).show();
+            processNextBatchItem();
+        } else {
+            isBatchMode = false;
+            beginSingleExtraction(validIds.get(0));
+        }
+    }
+
+    private void processNextBatchItem() {
+        if (batchQueue.isEmpty()) {
+            isBatchMode = false;
+            resetExtractButton();
+            if (!batchResults.isEmpty()) {
+                String combined = TextUtils.join("\n\n", batchResults);
+                copyToClipboard(combined);
+                new AlertDialog.Builder(this)
+                        .setTitle("اكتمل الاستخراج الجماعي (" + batchResults.size() + ")")
+                        .setMessage("تم نسخ جميع الروابط في رسالة واحدة.")
+                        .setPositiveButton("إرسال واتساب", (d1, w) -> shareToWhatsApp(combined))
+                        .setNegativeButton("إغلاق", null)
+                        .show();
+            }
+            return;
+        }
+        String nextId = batchQueue.remove(0);
+        beginSingleExtraction(nextId);
+    }
+
+    private void beginSingleExtraction(String patientId) {
+        currentPatientId = patientId;
+        currentPatientName = "";
+        currentStudyModality = "";
+        currentStudyDate = "";
+
+        try {
+            String encoded = URLEncoder.encode(patientId, StandardCharsets.UTF_8.name());
+            currentTargetUrl = BASE_LIST + "?patientid=" + encoded;
+            isExtracting = true;
+            btnShareViewer.setEnabled(false);
+            btnShareViewer.setAlpha(0.6f);
+            progressCard.setVisibility(View.VISIBLE);
+            String prefix = isBatchMode ? "[جماعي] " : "";
+            tvProgressStatus.setText(prefix + "جاري فتح قائمة المريض " + patientId + "...");
+            tvBgStatus.setText(prefix + "جاري فتح قائمة المريض " + patientId + "...");
+
+            bgWebView.stopLoading();
+            bgWebView.loadUrl("about:blank");
+            handler.postDelayed(() -> {
+                if (isExtracting) bgWebView.loadUrl(currentTargetUrl);
+            }, 150);
+        } catch (Exception e) {
+            resetExtractButton();
+            Toast.makeText(this, "حدث خطأ أثناء بدء الاستخراج", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ==================== UPDATE CHECKER & DOWNLOAD MANAGER ====================
 
     private String getAppVersionName() {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "3.2";
+            return "3.3";
         }
     }
 
@@ -623,10 +1309,7 @@ public class MainActivity extends Activity {
         }
         try {
             DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-            if (dm == null) {
-                openExternalBrowser(apkUrl);
-                return;
-            }
+            if (dm == null) { openExternalBrowser(apkUrl); return; }
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(apkUrl));
             req.setTitle("تحديث SONIC KEM v" + versionName);
             req.setDescription("جاري تحميل الإصدار الجديد...");
@@ -710,9 +1393,9 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private int dp(int val) {
-        return (int) (val * d);
-    }
+    // ==================== UI HELPERS & MAIN LAYOUT ====================
+
+    private int dp(int val) { return (int) (val * d); }
 
     private GradientDrawable roundedBg(int color, int radiusDp, int strokeColor, int strokeDp) {
         GradientDrawable gd = new GradientDrawable();
@@ -724,9 +1407,7 @@ public class MainActivity extends Activity {
 
     private GradientDrawable gradientBg(int startColor, int endColor, int radiusDp) {
         GradientDrawable gd = new GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{startColor, endColor}
-        );
+                GradientDrawable.Orientation.LEFT_RIGHT, new int[]{startColor, endColor});
         gd.setCornerRadius(dp(radiusDp));
         return gd;
     }
@@ -758,7 +1439,8 @@ public class MainActivity extends Activity {
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         titleCol.setOnClickListener(v -> {
-            Toast.makeText(this, "جاري فحص التحديثات...", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "جاري فحص التحديثات والسيرفر...", Toast.LENGTH_SHORT).show();
+            pingPacsServer();
             checkForGitHubUpdate(true);
         });
 
@@ -769,44 +1451,51 @@ public class MainActivity extends Activity {
         TextView tvTitle = new TextView(this);
         tvTitle.setText("SONIC KEM");
         tvTitle.setTextColor(Color.parseColor("#F8FAFC"));
-        tvTitle.setTextSize(16f);
+        tvTitle.setTextSize(15.5f);
         tvTitle.setTypeface(null, Typeface.BOLD);
         tvTitle.setSingleLine(true);
 
         TextView tvVer = new TextView(this);
         tvVer.setText("v" + getAppVersionName());
         tvVer.setTextColor(Color.parseColor("#38BDF8"));
-        tvVer.setTextSize(10f);
+        tvVer.setTextSize(9.5f);
         tvVer.setTypeface(null, Typeface.BOLD);
         tvVer.setBackground(roundedBg(Color.parseColor("#0F172A"), 6, Color.parseColor("#1E3A8A"), 1));
         tvVer.setPadding(dp(5), dp(1), dp(5), dp(1));
         LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        verLp.setMarginStart(dp(6));
+        verLp.setMarginStart(dp(5));
         tvVer.setLayoutParams(verLp);
+
+        serverDot = new View(this);
+        serverDot.setBackground(roundedBg(Color.parseColor("#F59E0B"), 10, 0, 0));
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(9), dp(9));
+        dotLp.setMarginStart(dp(6));
+        serverDot.setLayoutParams(dotLp);
 
         titleRow.addView(tvTitle);
         titleRow.addView(tvVer);
+        titleRow.addView(serverDot);
 
-        TextView tvSub = new TextView(this);
-        tvSub.setText("بحث • فتح • مشاركة");
-        tvSub.setTextColor(Color.parseColor("#64748B"));
-        tvSub.setTextSize(10.5f);
-        tvSub.setSingleLine(true);
+        tvSessionBadge = new TextView(this);
+        tvSessionBadge.setText("جاري فحص السيرفر...");
+        tvSessionBadge.setTextColor(Color.parseColor("#64748B"));
+        tvSessionBadge.setTextSize(10.5f);
+        tvSessionBadge.setSingleLine(true);
 
         titleCol.addView(titleRow);
-        titleCol.addView(tvSub);
+        titleCol.addView(tvSessionBadge);
 
-        Button btnTopBg = new Button(this);
-        btnTopBg.setText("⚙");
-        btnTopBg.setTextColor(Color.parseColor("#38BDF8"));
-        btnTopBg.setTextSize(16f);
-        btnTopBg.setBackground(roundedBg(Color.parseColor("#1E293B"), 10, Color.parseColor("#334155"), 1));
-        btnTopBg.setPadding(0, 0, 0, 0);
+        Button btnSettings = new Button(this);
+        btnSettings.setText("⚙");
+        btnSettings.setTextColor(Color.parseColor("#38BDF8"));
+        btnSettings.setTextSize(16f);
+        btnSettings.setBackground(roundedBg(Color.parseColor("#1E293B"), 10, Color.parseColor("#334155"), 1));
+        btnSettings.setPadding(0, 0, 0, 0);
         LinearLayout.LayoutParams bgBtnLp = new LinearLayout.LayoutParams(dp(36), dp(34));
         bgBtnLp.setMarginEnd(dp(6));
-        btnTopBg.setLayoutParams(bgBtnLp);
-        btnTopBg.setOnClickListener(v -> showBackgroundOverlay());
+        btnSettings.setLayoutParams(bgBtnLp);
+        btnSettings.setOnClickListener(v -> showSettingsDialog());
 
         LinearLayout modeToggle = new LinearLayout(this);
         modeToggle.setOrientation(LinearLayout.HORIZONTAL);
@@ -834,7 +1523,7 @@ public class MainActivity extends Activity {
 
         header.addView(logo);
         header.addView(titleCol);
-        header.addView(btnTopBg);
+        header.addView(btnSettings);
         header.addView(modeToggle);
         root.addView(header);
 
@@ -953,9 +1642,7 @@ public class MainActivity extends Activity {
         swLp.setMarginEnd(dp(5));
         btnShareFromWeb.setLayoutParams(swLp);
         btnShareFromWeb.setOnClickListener(v -> {
-            if (internalWebView != null) {
-                internalWebView.evaluateJavascript(EXTRACT_ID_FOR_SHARE_JS, null);
-            }
+            if (internalWebView != null) internalWebView.evaluateJavascript(EXTRACT_ID_FOR_SHARE_JS, null);
         });
 
         Button btnReloadWeb = new Button(this);
@@ -967,9 +1654,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(dp(34), dp(36));
         rLp.setMarginEnd(dp(5));
         btnReloadWeb.setLayoutParams(rLp);
-        btnReloadWeb.setOnClickListener(v -> {
-            if (internalWebView != null) internalWebView.reload();
-        });
+        btnReloadWeb.setOnClickListener(v -> { if (internalWebView != null) internalWebView.reload(); });
 
         Button btnOpenExt = new Button(this);
         btnOpenExt.setText("خارجي");
@@ -982,8 +1667,7 @@ public class MainActivity extends Activity {
         btnOpenExt.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)));
         btnOpenExt.setOnClickListener(v -> {
             String urlToOpen = (internalWebView != null && internalWebView.getUrl() != null && !internalWebView.getUrl().equals("about:blank"))
-                    ? internalWebView.getUrl()
-                    : currentWebUrl;
+                    ? internalWebView.getUrl() : currentWebUrl;
             openExternalBrowser(urlToOpen);
         });
 
@@ -1041,6 +1725,7 @@ public class MainActivity extends Activity {
                 super.onPageFinished(view, url);
                 if (url == null || url.equals("about:blank")) return;
                 CookieManager.getInstance().flush();
+                updateSessionBadge(true);
                 handler.postDelayed(() -> {
                     if (internalWebView != null && webOverlay.getVisibility() == View.VISIBLE) {
                         String safeQ = pendingFallbackQuery.replace("'", "");
@@ -1105,10 +1790,7 @@ public class MainActivity extends Activity {
         btnRetryBg.setBackground(roundedBg(Color.parseColor("#10B981"), 10, 0, 0));
         btnRetryBg.setPadding(dp(12), 0, dp(12), 0);
         btnRetryBg.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)));
-        btnRetryBg.setOnClickListener(v -> {
-            isExtracting = true;
-            injectBgScript();
-        });
+        btnRetryBg.setOnClickListener(v -> { isExtracting = true; injectBgScript(); });
 
         topBar.addView(btnHideBg);
         topBar.addView(tvBgStatus);
@@ -1147,9 +1829,17 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                if (url == null || url.equals("about:blank")) return;
                 CookieManager.getInstance().flush();
+                updateSessionBadge(true);
                 if (isExtracting) {
                     handler.postDelayed(() -> injectBgScript(), 1000);
+                } else if (isWatching) {
+                    watcherHandler.postDelayed(() -> {
+                        if (isWatching && bgWebView != null) {
+                            bgWebView.evaluateJavascript(WATCHER_CHECK_JS, null);
+                        }
+                    }, 2200);
                 }
             }
         });
@@ -1158,48 +1848,15 @@ public class MainActivity extends Activity {
     private void showBackgroundOverlay() {
         bgOverlay.setVisibility(View.VISIBLE);
         if (bgWebView.getUrl() == null || bgWebView.getUrl().equals("about:blank")) {
-            bgWebView.loadUrl("https://pacs.omegascaneg.com/viewer/");
-        }
-    }
-
-    private void startBackgroundExtraction() {
-        if (isExtracting) {
-            Toast.makeText(this, "جاري الاستخراج — يمكنك الضغط على إيقاف لتغيير الكود", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String rawId = etPatientId.getText().toString().trim();
-        if (rawId.isEmpty()) {
-            Toast.makeText(this, "من فضلك أدخل رقم المريض أولاً", Toast.LENGTH_SHORT).show();
-            etPatientId.requestFocus();
-            return;
-        }
-        String patientId = rawId.split("[\\s,]+")[0].trim();
-        currentPatientId = patientId;
-        currentPatientName = "";
-
-        try {
-            String encoded = URLEncoder.encode(patientId, StandardCharsets.UTF_8.name());
-            currentTargetUrl = BASE_LIST + "?patientid=" + encoded;
-            isExtracting = true;
-            btnShareViewer.setEnabled(false);
-            btnShareViewer.setAlpha(0.6f);
-            progressCard.setVisibility(View.VISIBLE);
-            tvProgressStatus.setText("جاري فتح قائمة المريض " + patientId + "...");
-            tvBgStatus.setText("جاري فتح قائمة المريض " + patientId + "...");
-
-            bgWebView.stopLoading();
-            bgWebView.loadUrl("about:blank");
-            handler.postDelayed(() -> {
-                if (isExtracting) bgWebView.loadUrl(currentTargetUrl);
-            }, 150);
-        } catch (Exception e) {
-            resetExtractButton();
-            Toast.makeText(this, "حدث خطأ أثناء بدء الاستخراج", Toast.LENGTH_SHORT).show();
+            bgWebView.loadUrl(PACS_HOST);
         }
     }
 
     private void cancelBackgroundExtraction() {
         isExtracting = false;
+        isBatchMode = false;
+        batchQueue.clear();
+        stopStudyWatcher();
         handler.removeCallbacksAndMessages(null);
         if (bgWebView != null) {
             bgWebView.evaluateJavascript("window.__sonicShareRunning = false;", null);
@@ -1208,7 +1865,7 @@ public class MainActivity extends Activity {
         }
         bgOverlay.setVisibility(View.INVISIBLE);
         resetExtractButton();
-        Toast.makeText(this, "تم إيقاف الاستخراج", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "تم إيقاف العملية", Toast.LENGTH_SHORT).show();
     }
 
     private void injectBgScript() {
@@ -1224,7 +1881,7 @@ public class MainActivity extends Activity {
             btnShareViewer.setEnabled(true);
             btnShareViewer.setAlpha(1f);
         }
-        if (progressCard != null) {
+        if (!isWatching && progressCard != null) {
             progressCard.setVisibility(View.GONE);
         }
     }
@@ -1240,6 +1897,8 @@ public class MainActivity extends Activity {
             internalWebView.loadUrl("about:blank");
         }
     }
+
+    // ==================== JS BRIDGES ====================
 
     private class FastJsBridge {
         @JavascriptInterface
@@ -1269,8 +1928,7 @@ public class MainActivity extends Activity {
         public void onShareFromInternalBrowser(String detectedId) {
             runOnUiThread(() -> {
                 String pid = (detectedId != null && !detectedId.trim().isEmpty())
-                        ? detectedId.trim()
-                        : currentWebId;
+                        ? detectedId.trim() : currentWebId;
                 if (pid == null || pid.isEmpty()) {
                     Toast.makeText(MainActivity.this,
                             "حدد فحصاً من القائمة أولاً أو افتح صفحة تحتوي على كود المريض", Toast.LENGTH_LONG).show();
@@ -1280,7 +1938,7 @@ public class MainActivity extends Activity {
                 switchTab(true);
                 etPatientId.setText(pid);
                 etPatientId.setSelection(pid.length());
-                startBackgroundExtraction();
+                startBatchOrSingleShare();
             });
         }
     }
@@ -1290,22 +1948,26 @@ public class MainActivity extends Activity {
         public void onStatus(String message) {
             runOnUiThread(() -> {
                 if (!isExtracting) return;
-                tvBgStatus.setText(message);
-                tvProgressStatus.setText(message);
+                String prefix = isBatchMode ? "[جماعي] " : "";
+                tvBgStatus.setText(prefix + message);
+                tvProgressStatus.setText(prefix + message);
             });
         }
 
         @JavascriptInterface
-        public void onPatientNameFound(String name) {
+        public void onStudyMetaFound(String name, String mod, String sdate) {
             runOnUiThread(() -> {
                 if (!isExtracting) return;
-                if (name != null && !name.trim().isEmpty()) {
-                    currentPatientName = name.trim();
-                    prefs.edit()
-                            .putString(KEY_LAST_NAME, currentPatientName)
-                            .putString(KEY_LAST_ID, currentPatientId)
-                            .apply();
-                    tvBgStatus.setText("المريض: " + currentPatientName);
+                if (name != null && !name.trim().isEmpty()) currentPatientName = name.trim();
+                if (mod != null && !mod.trim().isEmpty()) currentStudyModality = mod.trim();
+                if (sdate != null && !sdate.trim().isEmpty()) currentStudyDate = sdate.trim();
+                prefs.edit()
+                        .putString(KEY_LAST_NAME, currentPatientName)
+                        .putString(KEY_LAST_ID, currentPatientId)
+                        .putString(KEY_LAST_MOD, currentStudyModality)
+                        .putString(KEY_LAST_DATE, currentStudyDate)
+                        .apply();
+                if (!currentPatientName.isEmpty()) {
                     tvProgressStatus.setText("جاري استخراج رابط: " + currentPatientName);
                 }
             });
@@ -1325,6 +1987,7 @@ public class MainActivity extends Activity {
         public void onLoginSuccess() {
             runOnUiThread(() -> {
                 bgOverlay.setVisibility(View.INVISIBLE);
+                updateSessionBadge(true);
                 if (isExtracting) tvProgressStatus.setText("تم تسجيل الدخول، جاري الاستخراج...");
             });
         }
@@ -1333,18 +1996,29 @@ public class MainActivity extends Activity {
         public void onShareUrlFound(String url) {
             runOnUiThread(() -> {
                 if (!isExtracting) return;
-                resetExtractButton();
                 bgOverlay.setVisibility(View.INVISIBLE);
                 prefs.edit()
                         .putString(KEY_LAST_LINK, url)
                         .putString(KEY_LAST_NAME, currentPatientName)
                         .putString(KEY_LAST_ID, currentPatientId)
+                        .putString(KEY_LAST_MOD, currentStudyModality)
+                        .putString(KEY_LAST_DATE, currentStudyDate)
                         .apply();
                 String viewerUrl = BASE_VIEWER + "?patientid=" + encode(currentPatientId);
-                saveToHistory("ID: " + currentPatientId, "Share", viewerUrl, currentPatientId, currentPatientName, url);
+                saveToHistory("ID: " + currentPatientId, "Share", viewerUrl,
+                        currentPatientId, currentPatientName, url, currentStudyModality, currentStudyDate);
                 refreshLastLink();
-                copyToClipboard(url);
                 CookieManager.getInstance().flush();
+
+                if (isBatchMode) {
+                    batchResults.add(buildShareMessage(currentPatientName, currentPatientId,
+                            currentStudyModality, currentStudyDate, url));
+                    isExtracting = false;
+                    handler.postDelayed(MainActivity.this::processNextBatchItem, 500);
+                } else {
+                    resetExtractButton();
+                    copyToClipboard(url);
+                }
             });
         }
 
@@ -1352,12 +2026,49 @@ public class MainActivity extends Activity {
         public void onError(String message) {
             runOnUiThread(() -> {
                 if (!isExtracting) return;
-                resetExtractButton();
-                tvBgStatus.setText(message);
-                Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                if (isBatchMode) {
+                    batchResults.add("ID: " + currentPatientId + " — فشل الاستخراج");
+                    isExtracting = false;
+                    handler.postDelayed(MainActivity.this::processNextBatchItem, 500);
+                } else {
+                    resetExtractButton();
+                    tvBgStatus.setText(message);
+                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void onWatcherLoginNeeded() {
+            runOnUiThread(() -> {
+                if (!isWatching) return;
+                bgOverlay.setVisibility(View.VISIBLE);
+                Toast.makeText(MainActivity.this, "سجّل الدخول لتكملة مراقبة الفحص", Toast.LENGTH_LONG).show();
+            });
+        }
+
+        @JavascriptInterface
+        public void onWatcherResult(boolean found, String name) {
+            runOnUiThread(() -> {
+                if (!isWatching) return;
+                if (found) {
+                    String pid = watchingPatientId;
+                    stopStudyWatcher();
+                    String msg = "نزل الفحص للكود " + pid + (!TextUtils.isEmpty(name) ? " (" + name + ")" : "");
+                    sendWatcherNotification("الفحص جاهز على PACS!", msg);
+                    Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+                    if (isSettingEnabled(SET_WATCHER_AUTO, true)) {
+                        etPatientId.setText(pid);
+                        beginSingleExtraction(pid);
+                    }
+                } else {
+                    watcherHandler.postDelayed(MainActivity.this::runWatcherCycle, 15000);
+                }
             });
         }
     }
+
+    // ==================== SEARCH PAGE ====================
 
     private void buildSearchPage(FrameLayout parent) {
         searchScroll = new ScrollView(this);
@@ -1375,19 +2086,18 @@ public class MainActivity extends Activity {
         idCard.setBackground(roundedBg(Color.parseColor("#111827"), 18, Color.parseColor("#1E293B"), 1));
         idCard.setPadding(dp(16), dp(16), dp(16), dp(16));
 
-        idCard.addView(makeLabel("كود المريض (Patient ID)"));
+        idCard.addView(makeLabel("كود المريض (أو عدة أكواد بمسافة للاستخراج الجماعي)"));
 
         LinearLayout idRow = new LinearLayout(this);
         idRow.setOrientation(LinearLayout.HORIZONTAL);
         idRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        etPatientId = makeInput("مثال: 22114 أو أكثر بمسافة", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        etPatientId = makeInput("مثال: 22114 أو 22114 22230", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         etPatientId.setGravity(Gravity.CENTER);
         etPatientId.setImeOptions(EditorInfo.IME_ACTION_GO);
         etPatientId.setLayoutParams(new LinearLayout.LayoutParams(0, dp(48), 1f));
         etPatientId.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_GO ||
-                actionId == EditorInfo.IME_ACTION_DONE ||
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE ||
                 (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
                 openViewer();
                 return true;
@@ -1403,10 +2113,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(dp(42), dp(48));
         cLp.setMarginStart(dp(6));
         btnClearId.setLayoutParams(cLp);
-        btnClearId.setOnClickListener(v -> {
-            etPatientId.setText("");
-            etPatientId.requestFocus();
-        });
+        btnClearId.setOnClickListener(v -> { etPatientId.setText(""); etPatientId.requestFocus(); });
 
         Button btnPaste = new Button(this);
         btnPaste.setText("لصق");
@@ -1425,7 +2132,7 @@ public class MainActivity extends Activity {
         idRow.addView(btnPaste);
         idCard.addView(idRow);
 
-        // Quick Patient Name Search Row (Pinned in Main Card)
+        // Quick Patient Name Search Row (supports Arabic -> English)
         LinearLayout nameRow = new LinearLayout(this);
         nameRow.setOrientation(LinearLayout.HORIZONTAL);
         nameRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -1434,12 +2141,11 @@ public class MainActivity extends Activity {
         nrLp.topMargin = dp(8);
         nameRow.setLayoutParams(nrLp);
 
-        etPatientName = makeInput("بحث بالاسم (أول أو جزء من الاسم)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        etPatientName = makeInput("بحث بالاسم (عربي أو إنجليزي)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         etPatientName.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         etPatientName.setLayoutParams(new LinearLayout.LayoutParams(0, dp(46), 1f));
         etPatientName.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_SEARCH ||
-                actionId == EditorInfo.IME_ACTION_DONE ||
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE ||
                 (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
                 openListWithFilters();
                 return true;
@@ -1455,10 +2161,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams cnLp = new LinearLayout.LayoutParams(dp(42), dp(46));
         cnLp.setMarginStart(dp(6));
         btnClearName.setLayoutParams(cnLp);
-        btnClearName.setOnClickListener(v -> {
-            etPatientName.setText("");
-            etPatientName.requestFocus();
-        });
+        btnClearName.setOnClickListener(v -> { etPatientName.setText(""); etPatientName.requestFocus(); });
 
         nameRow.addView(etPatientName);
         nameRow.addView(btnClearName);
@@ -1498,20 +2201,39 @@ public class MainActivity extends Activity {
         mainBtns.addView(btnOpenList);
         idCard.addView(mainBtns);
 
-        // Auto Share Extraction Button
+        // Share & Study Watcher Row
+        LinearLayout shareRow = new LinearLayout(this);
+        shareRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        srLp.topMargin = dp(10);
+        shareRow.setLayoutParams(srLp);
+
         btnShareViewer = new Button(this);
-        btnShareViewer.setText("استخراج رابط Share تلقائياً (في الخلفية)");
+        btnShareViewer.setText("استخراج رابط Share");
         btnShareViewer.setAllCaps(false);
         btnShareViewer.setTextColor(Color.WHITE);
-        btnShareViewer.setTextSize(13.5f);
+        btnShareViewer.setTextSize(13f);
         btnShareViewer.setTypeface(null, Typeface.BOLD);
         btnShareViewer.setBackground(gradientBg(Color.parseColor("#7C3AED"), Color.parseColor("#8B5CF6"), 12));
-        LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
-        shLp.topMargin = dp(10);
-        btnShareViewer.setLayoutParams(shLp);
-        btnShareViewer.setOnClickListener(v -> startBackgroundExtraction());
-        idCard.addView(btnShareViewer);
+        btnShareViewer.setLayoutParams(new LinearLayout.LayoutParams(0, dp(46), 1.3f));
+        btnShareViewer.setOnClickListener(v -> startBatchOrSingleShare());
+
+        btnWatchStudy = new Button(this);
+        btnWatchStudy.setText("مراقبة نزول الفحص");
+        btnWatchStudy.setAllCaps(false);
+        btnWatchStudy.setTextColor(Color.WHITE);
+        btnWatchStudy.setTextSize(12f);
+        btnWatchStudy.setTypeface(null, Typeface.BOLD);
+        btnWatchStudy.setBackground(roundedBg(Color.parseColor("#0F766E"), 12, 0, 0));
+        LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        wLp.setMarginStart(dp(8));
+        btnWatchStudy.setLayoutParams(wLp);
+        btnWatchStudy.setOnClickListener(v -> toggleStudyWatcher());
+
+        shareRow.addView(btnShareViewer);
+        shareRow.addView(btnWatchStudy);
+        idCard.addView(shareRow);
 
         // Active Progress & Stop Panel
         progressCard = new LinearLayout(this);
@@ -1622,9 +2344,14 @@ public class MainActivity extends Activity {
         btnWaLast.setLayoutParams(waLp);
         btnWaLast.setOnClickListener(v -> {
             String link = prefs.getString(KEY_LAST_LINK, "");
-            String name = prefs.getString(KEY_LAST_NAME, "");
-            String id = prefs.getString(KEY_LAST_ID, "");
-            if (!link.isEmpty()) shareToWhatsApp(buildShareMessage(name, id, link));
+            if (!link.isEmpty()) {
+                shareToWhatsApp(buildShareMessage(
+                        prefs.getString(KEY_LAST_NAME, ""),
+                        prefs.getString(KEY_LAST_ID, ""),
+                        prefs.getString(KEY_LAST_MOD, ""),
+                        prefs.getString(KEY_LAST_DATE, ""),
+                        link));
+            }
         });
 
         Button btnSendLast = new Button(this);
@@ -1639,9 +2366,14 @@ public class MainActivity extends Activity {
         btnSendLast.setLayoutParams(sendLp);
         btnSendLast.setOnClickListener(v -> {
             String link = prefs.getString(KEY_LAST_LINK, "");
-            String name = prefs.getString(KEY_LAST_NAME, "");
-            String id = prefs.getString(KEY_LAST_ID, "");
-            if (!link.isEmpty()) shareText(buildShareMessage(name, id, link));
+            if (!link.isEmpty()) {
+                shareText(buildShareMessage(
+                        prefs.getString(KEY_LAST_NAME, ""),
+                        prefs.getString(KEY_LAST_ID, ""),
+                        prefs.getString(KEY_LAST_MOD, ""),
+                        prefs.getString(KEY_LAST_DATE, ""),
+                        link));
+            }
         });
 
         Button btnQrLast = new Button(this);
@@ -1656,9 +2388,9 @@ public class MainActivity extends Activity {
         btnQrLast.setLayoutParams(qrLp);
         btnQrLast.setOnClickListener(v -> {
             String link = prefs.getString(KEY_LAST_LINK, "");
-            String name = prefs.getString(KEY_LAST_NAME, "");
-            String id = prefs.getString(KEY_LAST_ID, "");
-            if (!link.isEmpty()) showQrDialog(link, name, id);
+            if (!link.isEmpty()) {
+                showQrDialog(link, prefs.getString(KEY_LAST_NAME, ""), prefs.getString(KEY_LAST_ID, ""));
+            }
         });
 
         resBtns.addView(btnCopyLast);
@@ -1775,10 +2507,7 @@ public class MainActivity extends Activity {
             TextView chip = makeGridChip(label);
             chip.setTag(val);
             if (i > 0) ((LinearLayout.LayoutParams) chip.getLayoutParams()).setMarginStart(dp(6));
-            chip.setOnClickListener(v -> {
-                selectedSex = val;
-                refreshChipStyles();
-            });
+            chip.setOnClickListener(v -> { selectedSex = val; refreshChipStyles(); });
             sexChips.add(chip);
             sexRow.addView(chip);
         }
@@ -1940,6 +2669,8 @@ public class MainActivity extends Activity {
         dlg.show();
     }
 
+    // ==================== HISTORY PAGE ====================
+
     private void buildHistoryPage(FrameLayout parent) {
         historyPage = new LinearLayout(this);
         historyPage.setOrientation(LinearLayout.VERTICAL);
@@ -1990,7 +2721,7 @@ public class MainActivity extends Activity {
         topRow.addView(btnClearHist);
         historyPage.addView(topRow);
 
-        // Quick History Filter Row (All / Share Links Only)
+        // History Filter & Privacy Mode Row
         LinearLayout histFilterRow = new LinearLayout(this);
         histFilterRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams hfLp = new LinearLayout.LayoutParams(
@@ -2005,16 +2736,25 @@ public class MainActivity extends Activity {
             loadHistory(etHistorySearch.getText().toString());
         });
 
-        chipHistShare = makeGridChip("روابط Share فقط");
-        ((LinearLayout.LayoutParams) chipHistShare.getLayoutParams()).setMarginStart(dp(8));
+        chipHistShare = makeGridChip("روابط Share");
+        ((LinearLayout.LayoutParams) chipHistShare.getLayoutParams()).setMarginStart(dp(6));
         chipHistShare.setOnClickListener(v -> {
             historyShareOnly = true;
             refreshHistoryFilterStyles();
             loadHistory(etHistorySearch.getText().toString());
         });
 
+        chipHistPrivacy = makeGridChip("إخفاء الأسماء");
+        ((LinearLayout.LayoutParams) chipHistPrivacy.getLayoutParams()).setMarginStart(dp(6));
+        chipHistPrivacy.setOnClickListener(v -> {
+            privacyMode = !privacyMode;
+            refreshHistoryFilterStyles();
+            loadHistory(etHistorySearch.getText().toString());
+        });
+
         histFilterRow.addView(chipHistAll);
         histFilterRow.addView(chipHistShare);
+        histFilterRow.addView(chipHistPrivacy);
         historyPage.addView(histFilterRow);
         refreshHistoryFilterStyles();
 
@@ -2032,20 +2772,26 @@ public class MainActivity extends Activity {
     }
 
     private void refreshHistoryFilterStyles() {
-        if (chipHistAll == null || chipHistShare == null) return;
+        if (chipHistAll == null || chipHistShare == null || chipHistPrivacy == null) return;
         chipHistAll.setBackground(roundedBg(
                 !historyShareOnly ? Color.parseColor("#2563EB") : Color.parseColor("#111827"),
-                10,
-                !historyShareOnly ? Color.parseColor("#3B82F6") : Color.parseColor("#334155"),
-                1));
+                10, !historyShareOnly ? Color.parseColor("#3B82F6") : Color.parseColor("#334155"), 1));
         chipHistAll.setTextColor(!historyShareOnly ? Color.WHITE : Color.parseColor("#94A3B8"));
 
         chipHistShare.setBackground(roundedBg(
                 historyShareOnly ? Color.parseColor("#7C3AED") : Color.parseColor("#111827"),
-                10,
-                historyShareOnly ? Color.parseColor("#8B5CF6") : Color.parseColor("#334155"),
-                1));
+                10, historyShareOnly ? Color.parseColor("#8B5CF6") : Color.parseColor("#334155"), 1));
         chipHistShare.setTextColor(historyShareOnly ? Color.WHITE : Color.parseColor("#94A3B8"));
+
+        chipHistPrivacy.setBackground(roundedBg(
+                privacyMode ? Color.parseColor("#D97706") : Color.parseColor("#111827"),
+                10, privacyMode ? Color.parseColor("#F59E0B") : Color.parseColor("#334155"), 1));
+        chipHistPrivacy.setTextColor(privacyMode ? Color.WHITE : Color.parseColor("#94A3B8"));
+    }
+
+    private String maskName(String name) {
+        if (!privacyMode || name == null || name.trim().isEmpty()) return name;
+        return "••••••••••";
     }
 
     private TextView makeLabel(String text) {
@@ -2088,7 +2834,7 @@ public class MainActivity extends Activity {
     private TextView makeGridChip(String text) {
         TextView tv = new TextView(this);
         tv.setText(text);
-        tv.setTextSize(13f);
+        tv.setTextSize(12.5f);
         tv.setTypeface(null, Typeface.BOLD);
         tv.setGravity(Gravity.CENTER);
         tv.setPadding(dp(6), dp(9), dp(6), dp(9));
@@ -2114,30 +2860,21 @@ public class MainActivity extends Activity {
             boolean active = selectedDate.equals(chip.getTag());
             chip.setBackground(roundedBg(
                     active ? Color.parseColor("#2563EB") : Color.parseColor("#0B1120"),
-                    10,
-                    active ? Color.parseColor("#3B82F6") : Color.parseColor("#334155"),
-                    1
-            ));
+                    10, active ? Color.parseColor("#3B82F6") : Color.parseColor("#334155"), 1));
             chip.setTextColor(active ? Color.WHITE : Color.parseColor("#94A3B8"));
         }
         for (TextView chip : sexChips) {
             boolean active = selectedSex.equals(chip.getTag());
             chip.setBackground(roundedBg(
                     active ? Color.parseColor("#7C3AED") : Color.parseColor("#0B1120"),
-                    10,
-                    active ? Color.parseColor("#8B5CF6") : Color.parseColor("#334155"),
-                    1
-            ));
+                    10, active ? Color.parseColor("#8B5CF6") : Color.parseColor("#334155"), 1));
             chip.setTextColor(active ? Color.WHITE : Color.parseColor("#94A3B8"));
         }
         for (TextView chip : modalityChips) {
             boolean active = selectedModalities.contains(chip.getTag());
             chip.setBackground(roundedBg(
                     active ? Color.parseColor("#059669") : Color.parseColor("#0B1120"),
-                    10,
-                    active ? Color.parseColor("#10B981") : Color.parseColor("#334155"),
-                    1
-            ));
+                    10, active ? Color.parseColor("#10B981") : Color.parseColor("#334155"), 1));
             chip.setTextColor(active ? Color.WHITE : Color.parseColor("#94A3B8"));
         }
     }
@@ -2186,15 +2923,18 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "تم تصفير جميع الخانات والفلاتر", Toast.LENGTH_SHORT).show();
     }
 
+    // ==================== OPEN VIEWER / LIST ====================
+
     private void openViewer() {
-        String idRaw = etPatientId.getText().toString().trim();
-        String accRaw = etAccession.getText().toString().trim();
+        String idRaw = normalizeDigits(etPatientId.getText().toString());
+        String accRaw = normalizeDigits(etAccession.getText().toString());
 
         if (idRaw.isEmpty() && accRaw.isEmpty()) {
             Toast.makeText(this, "أدخل كود المريض أو Accession Number لفتح الـ Viewer", Toast.LENGTH_SHORT).show();
             etPatientId.requestFocus();
             return;
         }
+        etPatientId.setText(idRaw);
 
         List<String> params = new ArrayList<>();
         StringBuilder title = new StringBuilder();
@@ -2215,13 +2955,13 @@ public class MainActivity extends Activity {
     }
 
     private void openListWithFilters() {
-        String idRaw = etPatientId.getText().toString().trim();
-        String nameRaw = etPatientName.getText().toString().trim();
-        String accRaw = etAccession.getText().toString().trim();
+        String idRaw = normalizeDigits(etPatientId.getText().toString());
+        String nameRaw = transliterateArabicName(etPatientName.getText().toString().trim());
+        String accRaw = normalizeDigits(etAccession.getText().toString());
         String descRaw = etStudyDesc.getText().toString().trim();
         String bodyRaw = etBodyPart.getText().toString().trim();
-        String studyIdRaw = etStudyId.getText().toString().trim();
-        String birthRaw = etBirthDate.getText().toString().trim();
+        String studyIdRaw = normalizeDigits(etStudyId.getText().toString());
+        String birthRaw = normalizeDigits(etBirthDate.getText().toString());
         String commentsRaw = etComments.getText().toString().trim();
 
         List<String> params = new ArrayList<>();
@@ -2232,9 +2972,7 @@ public class MainActivity extends Activity {
         if (!idRaw.isEmpty()) {
             String[] ids = idRaw.split("[\\s,]+");
             for (String id : ids) {
-                if (!id.trim().isEmpty()) {
-                    params.add("patientid=" + encode(id.trim()));
-                }
+                if (!id.trim().isEmpty()) params.add("patientid=" + encode(id.trim()));
             }
             summary.add("ID: " + idRaw);
         }
@@ -2253,19 +2991,13 @@ public class MainActivity extends Activity {
             String cleanDesc = descRaw.replace("*", "").replaceAll("\\s+", " ").trim();
             params.add("studydescription=" + encode(cleanDesc));
             summary.add(cleanDesc);
-            if (fbQuery.isEmpty()) {
-                fbQuery = cleanDesc;
-                fbField = "description";
-            }
+            if (fbQuery.isEmpty()) { fbQuery = cleanDesc; fbField = "description"; }
         }
         if (!bodyRaw.isEmpty()) {
             String cleanBody = bodyRaw.replace("*", "").replaceAll("\\s+", " ").trim().toUpperCase(Locale.US);
             params.add("bodypartexamined=" + encode(cleanBody));
             summary.add(cleanBody);
-            if (fbQuery.isEmpty()) {
-                fbQuery = cleanBody;
-                fbField = "body";
-            }
+            if (fbQuery.isEmpty()) { fbQuery = cleanBody; fbField = "body"; }
         }
         if (!selectedSex.isEmpty()) {
             params.add("patientsex=" + selectedSex);
@@ -2297,9 +3029,7 @@ public class MainActivity extends Activity {
         }
 
         if (!selectedModalities.isEmpty()) {
-            for (String mod : selectedModalities) {
-                params.add("modality=" + mod);
-            }
+            for (String mod : selectedModalities) params.add("modality=" + mod);
             summary.add(TextUtils.join("/", selectedModalities).toUpperCase(Locale.US));
         }
 
@@ -2310,15 +3040,14 @@ public class MainActivity extends Activity {
 
     private String encode(String value) {
         try {
-            return URLEncoder.encode(value, StandardCharsets.UTF_8.name())
-                    .replace("+", "%20");
+            return URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20");
         } catch (Exception e) {
             return value;
         }
     }
 
     private void launchUrl(String url, String title, String mode, String patientId, String patientName, String fbQuery, String fbField) {
-        saveToHistory(title, mode, url, patientId, patientName, "");
+        saveToHistory(title, mode, url, patientId, patientName, "", "", "");
         if (useInternalBrowser) {
             handler.removeCallbacksAndMessages(null);
             currentWebUrl = url;
@@ -2345,14 +3074,15 @@ public class MainActivity extends Activity {
 
     private void openExternalBrowser(String url) {
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            startActivity(intent);
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Exception e) {
             Toast.makeText(this, "تعذر فتح الرابط في المتصفح الخارجي", Toast.LENGTH_SHORT).show();
         }
     }
 
-    private String buildShareMessage(String patientName, String patientId, String link) {
+    // ==================== SHARING & QR ====================
+
+    private String buildShareMessage(String patientName, String patientId, String modality, String studyDate, String link) {
         StringBuilder sb = new StringBuilder();
         sb.append("رابط فحص الأشعة (PACS):\n");
         if (patientName != null && !patientName.trim().isEmpty()) {
@@ -2360,6 +3090,15 @@ public class MainActivity extends Activity {
         }
         if (patientId != null && !patientId.trim().isEmpty()) {
             sb.append("الكود: ").append(patientId.trim()).append("\n");
+        }
+        if ((modality != null && !modality.trim().isEmpty()) || (studyDate != null && !studyDate.trim().isEmpty())) {
+            sb.append("الفحص: ");
+            if (modality != null && !modality.trim().isEmpty()) sb.append(modality.trim());
+            if (studyDate != null && !studyDate.trim().isEmpty()) {
+                if (modality != null && !modality.trim().isEmpty()) sb.append(" • ");
+                sb.append(studyDate.trim());
+            }
+            sb.append("\n");
         }
         sb.append(link);
         return sb.toString();
@@ -2408,8 +3147,7 @@ public class MainActivity extends Activity {
         FrameLayout qrFrame = new FrameLayout(this);
         qrFrame.setBackground(roundedBg(Color.WHITE, 14, 0, 0));
         qrFrame.setPadding(dp(12), dp(12), dp(12), dp(12));
-        LinearLayout.LayoutParams qfLp = new LinearLayout.LayoutParams(dp(240), dp(240));
-        qrFrame.setLayoutParams(qfLp);
+        qrFrame.setLayoutParams(new LinearLayout.LayoutParams(dp(240), dp(240)));
 
         ProgressBar pb = new ProgressBar(this);
         FrameLayout.LayoutParams pbLp = new FrameLayout.LayoutParams(dp(42), dp(42));
@@ -2451,10 +3189,7 @@ public class MainActivity extends Activity {
                 Bitmap bmp = BitmapFactory.decodeStream(is);
                 is.close();
                 if (bmp != null) {
-                    runOnUiThread(() -> {
-                        pb.setVisibility(View.GONE);
-                        ivQr.setImageBitmap(bmp);
-                    });
+                    runOnUiThread(() -> { pb.setVisibility(View.GONE); ivQr.setImageBitmap(bmp); });
                 }
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -2472,17 +3207,21 @@ public class MainActivity extends Activity {
         String link = prefs.getString(KEY_LAST_LINK, "");
         String name = prefs.getString(KEY_LAST_NAME, "");
         String id = prefs.getString(KEY_LAST_ID, "");
+        String mod = prefs.getString(KEY_LAST_MOD, "");
+        String sdate = prefs.getString(KEY_LAST_DATE, "");
 
         if (lastLinkCard == null) return;
         if (link.isEmpty()) {
             lastLinkCard.setVisibility(View.GONE);
         } else {
             lastLinkCard.setVisibility(View.VISIBLE);
-            if (!name.isEmpty() || !id.isEmpty()) {
-                String info = !name.isEmpty()
-                        ? name + (!id.isEmpty() ? "  •  ID: " + id : "")
-                        : "ID: " + id;
-                tvPatientInfo.setText(info);
+            StringBuilder info = new StringBuilder();
+            if (!name.isEmpty()) info.append(name);
+            if (!id.isEmpty()) { if (info.length() > 0) info.append("  •  "); info.append("ID: ").append(id); }
+            if (!mod.isEmpty()) { if (info.length() > 0) info.append("  •  "); info.append(mod); }
+            if (!sdate.isEmpty()) { if (info.length() > 0) info.append("  •  "); info.append(sdate); }
+            if (info.length() > 0) {
+                tvPatientInfo.setText(info.toString());
                 tvPatientInfo.setVisibility(View.VISIBLE);
             } else {
                 tvPatientInfo.setVisibility(View.GONE);
@@ -2491,29 +3230,34 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ==================== HISTORY STORAGE ====================
+
     private void updateHistoryCountOnly() {
         try {
             JSONArray arr = new JSONArray(prefs.getString(KEY_HISTORY, "[]"));
-            if (tabHistory != null) {
-                tabHistory.setText("السجل (" + arr.length() + ")");
-            }
+            if (tabHistory != null) tabHistory.setText("السجل (" + arr.length() + ")");
         } catch (Exception ignored) {
         }
     }
 
-    private void saveToHistory(String title, String mode, String url, String patientId, String patientName, String shareLink) {
+    private void saveToHistory(String title, String mode, String url, String patientId,
+                               String patientName, String shareLink, String modality, String studyDate) {
         try {
             JSONArray oldArr = new JSONArray(prefs.getString(KEY_HISTORY, "[]"));
             JSONArray newArr = new JSONArray();
 
             String existingName = patientName != null ? patientName : "";
             String existingShare = shareLink != null ? shareLink : "";
+            String existingMod = modality != null ? modality : "";
+            String existingDate = studyDate != null ? studyDate : "";
 
             for (int i = 0; i < oldArr.length(); i++) {
                 JSONObject obj = oldArr.optJSONObject(i);
                 if (obj != null && (url.equals(obj.optString("url", "")) || (!patientId.isEmpty() && patientId.equals(obj.optString("id", ""))))) {
                     if (existingName.isEmpty()) existingName = obj.optString("name", "");
                     if (existingShare.isEmpty()) existingShare = obj.optString("share_link", "");
+                    if (existingMod.isEmpty()) existingMod = obj.optString("modality", "");
+                    if (existingDate.isEmpty()) existingDate = obj.optString("study_date", "");
                     break;
                 }
             }
@@ -2526,6 +3270,8 @@ public class MainActivity extends Activity {
             entry.put("id", patientId != null ? patientId : "");
             entry.put("name", existingName);
             entry.put("share_link", existingShare);
+            entry.put("modality", existingMod);
+            entry.put("study_date", existingDate);
             entry.put("time", time);
             newArr.put(entry);
 
@@ -2539,9 +3285,7 @@ public class MainActivity extends Activity {
 
             prefs.edit().putString(KEY_HISTORY, newArr.toString()).apply();
             isHistoryDirty = true;
-            if (tabHistory != null) {
-                tabHistory.setText("السجل (" + newArr.length() + ")");
-            }
+            if (tabHistory != null) tabHistory.setText("السجل (" + newArr.length() + ")");
             if (historyPage != null && historyPage.getVisibility() == View.VISIBLE) {
                 loadHistory(etHistorySearch != null ? etHistorySearch.getText().toString() : "");
             }
@@ -2606,9 +3350,7 @@ public class MainActivity extends Activity {
         historyListLayout.removeAllViews();
         try {
             JSONArray arr = new JSONArray(prefs.getString(KEY_HISTORY, "[]"));
-            if (tabHistory != null) {
-                tabHistory.setText("السجل (" + arr.length() + ")");
-            }
+            if (tabHistory != null) tabHistory.setText("السجل (" + arr.length() + ")");
 
             if (arr.length() == 0) {
                 TextView empty = new TextView(this);
@@ -2635,6 +3377,8 @@ public class MainActivity extends Activity {
                 final String id = obj.optString("id", "");
                 final String name = obj.optString("name", "");
                 final String shareLink = obj.optString("share_link", "");
+                final String modality = obj.optString("modality", "");
+                final String studyDate = obj.optString("study_date", "");
                 final String time = obj.optString("time", "");
 
                 if (historyShareOnly && shareLink.isEmpty()) continue;
@@ -2664,7 +3408,7 @@ public class MainActivity extends Activity {
 
                 TextView tvT = new TextView(this);
                 if (!name.isEmpty()) {
-                    tvT.setText(name);
+                    tvT.setText(maskName(name));
                     tvT.setTextColor(Color.parseColor("#FDE68A"));
                 } else {
                     tvT.setText(title);
@@ -2678,9 +3422,9 @@ public class MainActivity extends Activity {
 
                 String badgeColor = "Share".equals(mode) ? "#7C3AED" : ("Viewer".equals(mode) ? "#059669" : "#2563EB");
                 TextView badge = new TextView(this);
-                badge.setText(mode);
+                badge.setText(!modality.isEmpty() ? mode + " • " + modality : mode);
                 badge.setTextColor(Color.WHITE);
-                badge.setTextSize(11f);
+                badge.setTextSize(10.5f);
                 badge.setTypeface(null, Typeface.BOLD);
                 badge.setBackground(roundedBg(Color.parseColor(badgeColor), 8, 0, 0));
                 badge.setPadding(dp(8), dp(2), dp(8), dp(2));
@@ -2689,11 +3433,16 @@ public class MainActivity extends Activity {
                 topRow.addView(badge);
                 card.addView(topRow);
 
-                String subLine = (!id.isEmpty() ? "ID: " + id + "  •  " : (!name.isEmpty() ? title + "  •  " : "")) + time;
+                StringBuilder sub = new StringBuilder();
+                if (!id.isEmpty()) sub.append("ID: ").append(id);
+                else if (!name.isEmpty()) sub.append(title);
+                if (!studyDate.isEmpty()) { if (sub.length() > 0) sub.append("  •  "); sub.append(studyDate); }
+                if (!time.isEmpty()) { if (sub.length() > 0) sub.append("  •  "); sub.append(time); }
+
                 TextView tvSubInfo = new TextView(this);
-                tvSubInfo.setText(subLine);
+                tvSubInfo.setText(sub.toString());
                 tvSubInfo.setTextColor(Color.parseColor("#38BDF8"));
-                tvSubInfo.setTextSize(12f);
+                tvSubInfo.setTextSize(11.5f);
                 tvSubInfo.setPadding(0, dp(4), 0, dp(6));
                 card.addView(tvSubInfo);
 
@@ -2747,7 +3496,7 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams wsLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
                     wsLp.setMarginStart(dp(5));
                     btnWaS.setLayoutParams(wsLp);
-                    btnWaS.setOnClickListener(v -> shareToWhatsApp(buildShareMessage(name, id, shareLink)));
+                    btnWaS.setOnClickListener(v -> shareToWhatsApp(buildShareMessage(name, id, modality, studyDate, shareLink)));
                     btnRow.addView(btnWaS);
 
                     Button btnQrS = new Button(this);
@@ -2813,7 +3562,7 @@ public class MainActivity extends Activity {
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard != null) {
             clipboard.setPrimaryClip(ClipData.newPlainText("SONIC KEM Share", text));
-            Toast.makeText(this, "تم نسخ رابط الـ Viewer بنجاح!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "تم النسخ بنجاح!", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -2828,6 +3577,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refreshLastLink();
+        pingPacsServer();
     }
 
     @Override
@@ -2839,11 +3589,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        keepAliveHandler.removeCallbacksAndMessages(null);
+        watcherHandler.removeCallbacksAndMessages(null);
         if (updateDownloadReceiver != null) {
-            try {
-                unregisterReceiver(updateDownloadReceiver);
-            } catch (Exception ignored) {
-            }
+            try { unregisterReceiver(updateDownloadReceiver); } catch (Exception ignored) {}
         }
         if (internalWebView != null) internalWebView.destroy();
         if (bgWebView != null) bgWebView.destroy();
@@ -2865,8 +3614,8 @@ public class MainActivity extends Activity {
             if (clip != null && clip.getItemCount() > 0) {
                 CharSequence text = clip.getItemAt(0).coerceToText(this);
                 if (text != null) {
-                    String clean = text.toString().trim();
-                    if (!clean.isEmpty() && clean.length() < 30 && !clean.startsWith("http")
+                    String clean = normalizeDigits(text.toString());
+                    if (!clean.isEmpty() && clean.length() < 40 && !clean.startsWith("http")
                             && (showToastIfEmpty || clean.matches(".*\\d.*"))) {
                         etPatientId.setText(clean);
                         etPatientId.setSelection(clean.length());
