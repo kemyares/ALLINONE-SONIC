@@ -991,9 +991,6 @@ public class MainActivity extends Activity {
         if (webProgressBar != null) webProgressBar.setVisibility(View.GONE);
         if (internalWebView != null) {
             internalWebView.evaluateJavascript("if(window.__fastNameTimer) clearInterval(window.__fastNameTimer);", null);
-            internalWebView.stopLoading();
-            internalWebView.clearHistory();
-            internalWebView.loadUrl("about:blank");
         }
     }
 
@@ -1959,8 +1956,6 @@ public class MainActivity extends Activity {
                 webProgressBar.setProgress(15);
                 webProgressBar.setVisibility(View.VISIBLE);
             }
-            internalWebView.stopLoading();
-            internalWebView.clearHistory();
             internalWebView.loadUrl(url);
         } else {
             openExternalBrowser(url);
