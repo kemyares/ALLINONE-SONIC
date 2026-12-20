@@ -1869,8 +1869,8 @@ public class MainActivity extends Activity {
             summary.add("ID: " + idRaw);
         }
         if (!nameRaw.isEmpty()) {
-            String cleanName = nameRaw.replace("*", "").replaceAll("\\s+", " ").trim().toUpperCase(Locale.US);
-            params.add("patientname=" + encode(cleanName));
+            String cleanName = nameRaw.replace("*", "").replace("%", "").replaceAll("\\s+", " ").trim();
+            params.add("patientname=%2A%2A%25" + encode(cleanName) + "%25");
             summary.add("الاسم: " + cleanName);
             fbQuery = cleanName;
             fbField = "name";
