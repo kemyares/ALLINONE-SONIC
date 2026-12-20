@@ -1,0 +1,19 @@
+name: Generate Keystore Once
+
+on:
+  workflow_dispatch:
+
+jobs:
+  make-key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate JKS and Base64
+        run: |
+          keytool -genkey -v -keystore pacs-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias pacskey -storepass 123456 -keypass 123456 -dname "CN=PACS Fast Pro, OU=Tech, O=Kemyares, L=EG, ST=EG, C=EG"
+          base64 -w 0 pacs-release.jks > keystore_base64.txt
+
+      - name: Upload Base64 File
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-keystore-base64
+          path: keystore_base64.txt
