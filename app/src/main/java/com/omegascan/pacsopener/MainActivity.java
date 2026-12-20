@@ -471,10 +471,16 @@ public class MainActivity extends Activity {
             "        if (confirms.length > 0) realClick(confirms[0]);" +
             "      }" +
             "      let found = null;" +
-            "      for (let attempt = 0; attempt < 60; attempt++) {" +
+            "      for (let attempt = 0; attempt < 480; attempt++) {" +
             "        if (!window.__sonicShareRunning) return;" +
-            "        await sleep(250);" +
-            "        if (!document.body.innerText.includes('Information of Share')) continue;" +
+            "        await sleep(500);" +
+            "        const txt = document.body ? document.body.innerText : '';" +
+            "        const prog = txt.match(/Sharing\\s+\\d+%/i);" +
+            "        if (prog) {" +
+            "          sendStatus('الموقع يجهز الرابط: ' + prog[0]);" +
+            "          continue;" +
+            "        }" +
+            "        if (!txt.includes('Information of Share')) continue;" +
             "        found = findViewerUrl();" +
             "        if (found) break;" +
             "      }" +
