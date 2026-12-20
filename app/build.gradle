@@ -7,7 +7,7 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.omegascan.pacsopener"
+        applicationId "com.omegascan.pacsopener.allinone"
         minSdk 21
         targetSdk 34
         versionCode 2
