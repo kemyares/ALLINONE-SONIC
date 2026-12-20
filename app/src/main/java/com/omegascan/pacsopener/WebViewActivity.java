@@ -63,8 +63,3 @@ public class WebViewActivity extends Activity {
         }
     }
 }
-```[span_6](start_span)[span_6](end_span)
-
----
-
-كده معاك كل الملفات اللي فوق + التلات ملفات الأساسية اللي في الرد اللي فات (`AndroidManifest.xml`، `ShareWebViewActivity.java`، `MainActivity.java`)، كل اللي هتحتاج تعمله إنك تحفظ كل ملف في مساره وترفع الريبو على GitHub عشان يبدأ الـ Build فوراً. (وممكن تحتفظ بملفات أيقونة التطبيق `ic_launcher.png` الموجودة في `mipmap-*` زي ما هي).
