@@ -290,20 +290,28 @@ public class MainActivity extends Activity {
             "    return hostOk && lower.includes('viewer') && !lower.includes('#/list');" +
             "  }" +
             "  function findViewerUrl() {" +
-            "    const regex = new RegExp('https?://[^\\\\s<>]+', 'g');" +
-            "    const rows = Array.from(document.querySelectorAll('tr, div, li')).filter(el => isVisible(el) && el.innerText && el.innerText.includes('Viewer'));" +
-            "    for (const row of rows) {" +
-            "      const txt = row.innerText;" +
-            "      if (!txt.includes('List\\n') && !txt.includes('Report')) {" +
-            "        const matches = txt.match(regex) || [];" +
-            "        const v = matches.find(u => isValidViewerUrl(u));" +
-            "        if (v) return v.trim();" +
+            "    const allEls = Array.from(document.querySelectorAll('div, tr, li, label, span'));" +
+            "    const viewerLabel = allEls.find(el => el.children.length === 0 && (el.innerText || '').trim() === 'Viewer');" +
+            "    if (viewerLabel) {" +
+            "      let p = viewerLabel.parentElement;" +
+            "      for (let depth = 0; depth < 4 && p; depth++) {" +
+            "        const inp = p.querySelector('input[type=text], input:not([type=checkbox]):not([type=radio]), textarea');" +
+            "        if (inp && inp.value && inp.value.trim().startsWith('http')) return inp.value.trim();" +
+            "        const a = p.querySelector('a[href^=\"http\"]');" +
+            "        if (a && a.href) return a.href.trim();" +
+            "        const clip = p.querySelector('[data-clipboard-text]');" +
+            "        if (clip && clip.getAttribute('data-clipboard-text').startsWith('http')) return clip.getAttribute('data-clipboard-text').trim();" +
+            "        p = p.parentElement;" +
             "      }" +
             "    }" +
-            "    const inputs = Array.from(document.querySelectorAll('input, textarea')).filter(i => isVisible(i) && i.value && i.value.startsWith('http')).sort((a,b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);" +
-            "    const vIn = inputs.find(i => isValidViewerUrl(i.value));" +
+            "    const allInputs = Array.from(document.querySelectorAll('input, textarea')).filter(i => i.value && i.value.trim().startsWith('http'));" +
+            "    const vIn = allInputs.find(i => isValidViewerUrl(i.value));" +
             "    if (vIn) return vIn.value.trim();" +
-            "    if (inputs.length >= 2 && inputs[1].value.includes(PACS_HOST)) return inputs[1].value.trim();" +
+            "    if (allInputs.length >= 2) return allInputs[1].value.trim();" +
+            "    const allLinks = Array.from(document.querySelectorAll('a[href^=\"http\"]')).filter(a => a.href.includes(PACS_HOST));" +
+            "    const vLink = allLinks.find(a => isValidViewerUrl(a.href));" +
+            "    if (vLink) return vLink.href.trim();" +
+            "    if (allLinks.length >= 2) return allLinks[1].href.trim();" +
             "    return null;" +
             "  }" +
             "  function extractPatientName(row) {" +
