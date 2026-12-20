@@ -45,6 +45,10 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -60,6 +64,8 @@ public class MainActivity extends Activity {
 
     private static final String BASE_LIST   = "https://pacs.omegascaneg.com/viewer/#/list";
     private static final String BASE_VIEWER = "https://pacs.omegascaneg.com/viewer/#/viewer";
+    private static final String GITHUB_RELEASES_API =
+            "https://api.github.com/repos/kemyares/ALLINONE-SONIC/releases/latest";
 
     public static final String PREFS_NAME        = "pacs_fast_pro_prefs";
     public static final String KEY_LAST_LINK     = "last_share_link";
@@ -512,6 +518,76 @@ public class MainActivity extends Activity {
         refreshLastLink();
         updateHistoryCountOnly();
         switchTab(true);
+        checkForGitHubUpdate(false);
+    }
+
+    private void checkForGitHubUpdate(boolean showUpToDateToast) {
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                String currentVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                URL url = new URL(GITHUB_RELEASES_API);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(7000);
+                conn.setReadTimeout(7000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                conn.setRequestProperty("User-Agent", "PACS-Fast-Pro-App");
+
+                if (conn.getResponseCode() != 200) {
+                    if (showUpToDateToast) {
+                        runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                                "تعذر فحص التحديثات حالياً", Toast.LENGTH_SHORT).show());
+                    }
+                    return;
+                }
+
+                BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close();
+
+                JSONObject json = new JSONObject(sb.toString());
+                String tagName = json.optString("tag_name", "").trim();
+                String latestVersion = tagName.replaceFirst("^[vV]", "");
+                String releaseNotes = json.optString("body", "تحديث جديد متاح للتطبيق.");
+                String downloadUrl = json.optString("html_url", "");
+
+                JSONArray assets = json.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject asset = assets.optJSONObject(i);
+                        if (asset != null && asset.optString("name", "").endsWith(".apk")) {
+                            downloadUrl = asset.optString("browser_download_url", downloadUrl);
+                            break;
+                        }
+                    }
+                }
+
+                if (!latestVersion.isEmpty() && !latestVersion.equals(currentVersion)) {
+                    final String finalUrl = downloadUrl;
+                    final String finalVer = latestVersion;
+                    final String finalNotes = releaseNotes;
+                    runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("تحديث جديد متاح (v" + finalVer + ")")
+                            .setMessage(finalNotes)
+                            .setPositiveButton("تحميل التحديث", (dialog, which) -> openExternalBrowser(finalUrl))
+                            .setNegativeButton("لاحقاً", null)
+                            .show());
+                } else if (showUpToDateToast) {
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                            "التطبيق محدّث على آخر إصدار (v" + currentVersion + ")", Toast.LENGTH_SHORT).show());
+                }
+            } catch (Exception ignored) {
+                if (showUpToDateToast) {
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                            "تعذر الاتصال بالإنترنت لفحص التحديثات", Toast.LENGTH_SHORT).show());
+                }
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
     }
 
     private int dp(int val) {
@@ -561,6 +637,10 @@ public class MainActivity extends Activity {
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        titleCol.setOnClickListener(v -> {
+            Toast.makeText(this, "جاري فحص التحديثات...", Toast.LENGTH_SHORT).show();
+            checkForGitHubUpdate(true);
+        });
 
         TextView tvTitle = new TextView(this);
         tvTitle.setText("PACS Fast Pro");
