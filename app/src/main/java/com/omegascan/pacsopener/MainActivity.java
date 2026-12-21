@@ -27,6 +27,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -94,12 +95,12 @@ public class MainActivity extends Activity {
     private static final String KEY_USE_INTERNAL = "use_internal_browser";
 
     // Settings Keys
-    private static final String SET_SMART_CACHE   = "set_smart_cache";
-    private static final String SET_ARABIC_NAME   = "set_arabic_name";
-    private static final String SET_ARABIC_DIGITS = "set_arabic_digits";
-    private static final String SET_KEEP_ALIVE    = "set_keep_alive";
+    private static final String SET_SMART_CACHE    = "set_smart_cache";
+    private static final String SET_ARABIC_NAME    = "set_arabic_name";
+    private static final String SET_ARABIC_DIGITS  = "set_arabic_digits";
+    private static final String SET_KEEP_ALIVE     = "set_keep_alive";
     private static final String SET_EXT_AUTO_SHARE = "set_ext_auto_share";
-    private static final String SET_WATCHER_AUTO  = "set_watcher_auto_share";
+    private static final String SET_WATCHER_AUTO   = "set_watcher_auto_share";
 
     private static final int MAX_HISTORY = 100;
     private static final int REQ_EXPORT_BACKUP = 2001;
@@ -496,10 +497,12 @@ public class MainActivity extends Activity {
             "      const meta = extractStudyMeta(firstRow);" +
             "      try { AndroidBgBridge.onStudyMetaFound(meta.name, meta.mod, meta.sdate); } catch(e) {}" +
             "      const cb = firstRow.querySelector('input[type=checkbox]');" +
-            "      if (cb && !cb.checked) realClick(cb);" +
-            "      const firstTd = firstRow.querySelector('td');" +
-            "      realClick(firstTd || firstRow);" +
-            "      realClick(firstRow);" +
+            "      if (cb) {" +
+            "        if (!cb.checked) realClick(cb);" +
+            "      } else {" +
+            "        const tds = firstRow.querySelectorAll('td');" +
+            "        realClick(tds.length > 1 ? tds[1] : firstRow);" +
+            "      }" +
             "      return true;" +
             "    }" +
             "    return false;" +
@@ -1262,13 +1265,13 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ==================== UPDATE CHECKER & DOWNLOAD MANAGER ====================
+    // ==================== UPDATE CHECKER & DIRECT APK INSTALL ====================
 
     private String getAppVersionName() {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "3.3";
+            return "3.4";
         }
     }
 
@@ -1280,14 +1283,7 @@ public class MainActivity extends Activity {
                 long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L);
                 if (id == activeUpdateDownloadId && id != -1L) {
                     activeUpdateDownloadId = -1L;
-                    Toast.makeText(MainActivity.this,
-                            "اكتمل تحميل التحديث! اضغط على الملف لتثبيته", Toast.LENGTH_LONG).show();
-                    try {
-                        Intent dmIntent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
-                        dmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(dmIntent);
-                    } catch (Exception ignored) {
-                    }
+                    installDownloadedApk(id);
                 }
             }
         };
@@ -1299,6 +1295,31 @@ public class MainActivity extends Activity {
                 registerReceiver(updateDownloadReceiver, filter);
             }
         } catch (Exception ignored) {
+        }
+    }
+
+    private void installDownloadedApk(long downloadId) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                Toast.makeText(this, "فعّل خيار السماح بتثبيت التطبيقات لـ SONIC KEM", Toast.LENGTH_LONG).show();
+                Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(permIntent);
+                return;
+            }
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            if (dm == null) return;
+            Uri apkUri = dm.getUriForDownloadedFile(downloadId);
+            if (apkUri == null) {
+                Toast.makeText(this, "تعذر العثور على ملف التحديث", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Intent installIntent = new Intent(Intent.ACTION_VIEW);
+            installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+            installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(installIntent);
+        } catch (Exception e) {
+            Toast.makeText(this, "افتح الإشعار لتثبيت التحديث", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1318,7 +1339,7 @@ public class MainActivity extends Activity {
             req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
                     "SONIC-KEM-v" + versionName + ".apk");
             activeUpdateDownloadId = dm.enqueue(req);
-            Toast.makeText(this, "جاري تحميل التحديث في الإشعارات...", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "جاري تحميل التحديث... ستفتح شاشة التثبيت تلقائياً", Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             openExternalBrowser(apkUrl);
         }
@@ -1375,7 +1396,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
                             .setTitle("تحديث جديد متاح (v" + finalVer + ")")
                             .setMessage(finalNotes)
-                            .setPositiveButton("تحميل التحديث", (dialog, which) -> downloadUpdateApk(finalUrl, finalVer))
+                            .setPositiveButton("تحميل وتثبيت", (dialog, which) -> downloadUpdateApk(finalUrl, finalVer))
                             .setNegativeButton("لاحقاً", null)
                             .show());
                 } else if (showUpToDateToast) {
