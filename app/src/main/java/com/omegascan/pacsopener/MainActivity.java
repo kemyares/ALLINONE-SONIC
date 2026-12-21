@@ -490,23 +490,17 @@ public class MainActivity extends Activity {
             "    if (unique.length >= 7) { const target = unique[6].el; return target.closest('button, a, li') || target; }" +
             "    return null;" +
             "  }" +
-            "  function selectFirstStudyRow(attempt) {" +
+            "  function selectFirstStudyRow() {" +
             "    const trs = Array.from(document.querySelectorAll('tbody tr, table tr')).filter(tr => isVisible(tr) && tr.querySelectorAll('td').length >= 3 && (tr.innerText || '').trim().length > 5);" +
             "    if (trs.length > 0) {" +
             "      const firstRow = trs[0];" +
             "      const meta = extractStudyMeta(firstRow);" +
             "      try { AndroidBgBridge.onStudyMetaFound(meta.name, meta.mod, meta.sdate); } catch(e) {}" +
             "      const cb = firstRow.querySelector('input[type=checkbox]');" +
-            "      const tds = firstRow.querySelectorAll('td');" +
-            "      if (cb && !cb.checked) {" +
-            "        cb.click();" +
-            "      } else if (attempt % 3 === 0) {" +
-            "        (tds.length > 1 ? tds[1] : firstRow).click();" +
-            "      } else if (attempt % 3 === 1) {" +
-            "        firstRow.click();" +
-            "      } else {" +
-            "        realClick(tds.length > 2 ? tds[2] : firstRow);" +
-            "      }" +
+            "      if (cb && !cb.checked) realClick(cb);" +
+            "      const firstTd = firstRow.querySelector('td');" +
+            "      realClick(firstTd || firstRow);" +
+            "      realClick(firstRow);" +
             "      return true;" +
             "    }" +
             "    return false;" +
@@ -540,31 +534,23 @@ public class MainActivity extends Activity {
             "        }" +
             "        const bodyText = document.body ? document.body.innerText : '';" +
             "        if (bodyText.includes('Share Study/Patient') || bodyText.includes('Information of Share')) break;" +
-            "        if (selectFirstStudyRow(0)) { await sleep(500); break; }" +
+            "        if (selectFirstStudyRow()) { await sleep(500); break; }" +
             "        await sleep(400);" +
             "      }" +
             "      if (!window.__sonicShareRunning) return;" +
             "      const bodyNow = document.body ? document.body.innerText : '';" +
             "      if (!bodyNow.includes('Share Study/Patient') && !bodyNow.includes('Information of Share')) {" +
-            "        sendStatus('جاري تحديد الفحص والضغط على Share...');" +
-            "        let opened = false;" +
-            "        for (let tryNum = 0; tryNum < 10; tryNum++) {" +
+            "        sendStatus('جاري الضغط على أيقونة Share...');" +
+            "        let shareBtn = null;" +
+            "        for (let i = 0; i < 15; i++) {" +
             "          if (!window.__sonicShareRunning) return;" +
-            "          selectFirstStudyRow(tryNum);" +
-            "          await sleep(600);" +
-            "          const shareBtn = findShareButton();" +
-            "          if (shareBtn) {" +
-            "            try { shareBtn.click(); } catch(e) {}" +
-            "            realClick(shareBtn);" +
-            "          }" +
-            "          for (let w = 0; w < 6; w++) {" +
-            "            await sleep(300);" +
-            "            const txt = document.body ? document.body.innerText : '';" +
-            "            if (txt.includes('Share Study/Patient') || txt.includes('Information of Share')) { opened = true; break; }" +
-            "          }" +
-            "          if (opened) break;" +
+            "          shareBtn = findShareButton();" +
+            "          if (shareBtn) break;" +
+            "          await sleep(300);" +
             "        }" +
-            "        if (!opened) { AndroidBgBridge.onError('لم تفتح نافذة Share — افتح شاشة الخلفية للتأكد'); return; }" +
+            "        if (!shareBtn) { AndroidBgBridge.onError('لم يتم العثور على الفحص أو زر Share'); return; }" +
+            "        realClick(shareBtn);" +
+            "        for (let i = 0; i < 25; i++) { await sleep(250); if (document.body.innerText.includes('Share Study/Patient')) break; }" +
             "      }" +
             "      if (!window.__sonicShareRunning) return;" +
             "      if (document.body.innerText.includes('Share Study/Patient')) {" +
@@ -1283,7 +1269,7 @@ public class MainActivity extends Activity {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "3.5";
+            return "3.6";
         }
     }
 
