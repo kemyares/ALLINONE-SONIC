@@ -69,6 +69,7 @@ import java.util.Set;
 
 public class MainActivity extends Activity {
 
+    private static final String PACS_HOST   = "https://pacs.omegascaneg.com/viewer/";
     private static final String BASE_LIST   = "https://pacs.omegascaneg.com/viewer/#/list";
     private static final String BASE_VIEWER = "https://pacs.omegascaneg.com/viewer/#/viewer";
     private static final String GITHUB_RELEASES_API =
@@ -90,9 +91,15 @@ public class MainActivity extends Activity {
     private TextView btnModeInternal;
     private TextView btnModeExternal;
 
+    // Server Ping & Session Status
+    private View serverDot;
+    private TextView tvSessionBadge;
+
+    // DownloadManager update tracking
     private long activeUpdateDownloadId = -1L;
     private BroadcastReceiver updateDownloadReceiver;
 
+    // Internal Browser Overlay
     private LinearLayout webOverlay;
     private TextView tvWebTitle;
     private ProgressBar webProgressBar;
@@ -103,6 +110,7 @@ public class MainActivity extends Activity {
     private String pendingFallbackQuery = "";
     private String pendingFallbackField = "";
 
+    // Background Share WebView Overlay
     private LinearLayout bgOverlay;
     private TextView tvBgStatus;
     private WebView bgWebView;
@@ -111,6 +119,7 @@ public class MainActivity extends Activity {
     private String currentPatientId = "";
     private String currentPatientName = "";
 
+    // Share UI on Search Page
     private Button btnShareViewer;
     private LinearLayout progressCard;
     private TextView tvProgressStatus;
@@ -118,6 +127,7 @@ public class MainActivity extends Activity {
     private TextView tvPatientInfo;
     private TextView tvLastLink;
 
+    // Tabs & Pages
     private TextView tabSearch;
     private TextView tabHistory;
     private ScrollView searchScroll;
@@ -129,6 +139,7 @@ public class MainActivity extends Activity {
     private LinearLayout historyListLayout;
     private boolean isHistoryDirty = true;
 
+    // Inputs & Filters
     private EditText etPatientId;
     private EditText etPatientName;
     private EditText etAccession;
@@ -188,7 +199,50 @@ public class MainActivity extends Activity {
         refreshLastLink();
         updateHistoryCountOnly();
         switchTab(true);
+        pingPacsServer();
         checkForGitHubUpdate(false);
+    }
+
+    private void pingPacsServer() {
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            boolean online = false;
+            try {
+                conn = (HttpURLConnection) new URL(PACS_HOST).openConnection();
+                conn.setRequestMethod("HEAD");
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                int code = conn.getResponseCode();
+                online = (code >= 200 && code < 500);
+            } catch (Exception ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+            final boolean isOnline = online;
+            runOnUiThread(() -> {
+                if (serverDot != null) {
+                    serverDot.setBackground(roundedBg(
+                            Color.parseColor(isOnline ? "#10B981" : "#EF4444"), 10, 0, 0));
+                }
+                updateSessionBadge(isOnline);
+            });
+        }).start();
+    }
+
+    private void updateSessionBadge(boolean serverOnline) {
+        if (tvSessionBadge == null) return;
+        String cookies = CookieManager.getInstance().getCookie(PACS_HOST);
+        boolean hasSession = cookies != null && !cookies.trim().isEmpty();
+        if (!serverOnline) {
+            tvSessionBadge.setText("السيرفر غير متصل");
+            tvSessionBadge.setTextColor(Color.parseColor("#FCA5A5"));
+        } else if (hasSession) {
+            tvSessionBadge.setText("جلسة نشطة");
+            tvSessionBadge.setTextColor(Color.parseColor("#6EE7B7"));
+        } else {
+            tvSessionBadge.setText("سجّل دخولك");
+            tvSessionBadge.setTextColor(Color.parseColor("#FDE68A"));
+        }
     }
 
     private String getAppVersionName() {
@@ -290,15 +344,35 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(36), dp(36)); logoLp.setMarginEnd(dp(8)); logo.setLayoutParams(logoLp);
         LinearLayout titleCol = new LinearLayout(this); titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        titleCol.setOnClickListener(v -> { Toast.makeText(this, "جاري فحص التحديثات...", Toast.LENGTH_SHORT).show(); checkForGitHubUpdate(true); });
+        titleCol.setOnClickListener(v -> {
+            Toast.makeText(this, "جاري فحص التحديثات والسيرفر...", Toast.LENGTH_SHORT).show();
+            pingPacsServer();
+            checkForGitHubUpdate(true);
+        });
         LinearLayout titleRow = new LinearLayout(this); titleRow.setOrientation(LinearLayout.HORIZONTAL); titleRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView tvTitle = new TextView(this); tvTitle.setText("SONIC KEM"); tvTitle.setTextColor(Color.parseColor("#F8FAFC")); tvTitle.setTextSize(16f); tvTitle.setTypeface(null, Typeface.BOLD); tvTitle.setSingleLine(true);
         TextView tvVer = new TextView(this); tvVer.setText("v" + getAppVersionName()); tvVer.setTextColor(Color.parseColor("#38BDF8")); tvVer.setTextSize(10f); tvVer.setTypeface(null, Typeface.BOLD);
         tvVer.setBackground(roundedBg(Color.parseColor("#0F172A"), 6, Color.parseColor("#1E3A8A"), 1)); tvVer.setPadding(dp(5), dp(1), dp(5), dp(1));
         LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT); verLp.setMarginStart(dp(6)); tvVer.setLayoutParams(verLp);
-        titleRow.addView(tvTitle); titleRow.addView(tvVer);
-        TextView tvSub = new TextView(this); tvSub.setText("بحث • فتح • مشاركة"); tvSub.setTextColor(Color.parseColor("#64748B")); tvSub.setTextSize(10.5f); tvSub.setSingleLine(true);
-        titleCol.addView(titleRow); titleCol.addView(tvSub);
+
+        serverDot = new View(this);
+        serverDot.setBackground(roundedBg(Color.parseColor("#F59E0B"), 10, 0, 0));
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(9), dp(9));
+        dotLp.setMarginStart(dp(6));
+        serverDot.setLayoutParams(dotLp);
+
+        titleRow.addView(tvTitle);
+        titleRow.addView(tvVer);
+        titleRow.addView(serverDot);
+
+        tvSessionBadge = new TextView(this);
+        tvSessionBadge.setText("جاري فحص السيرفر...");
+        tvSessionBadge.setTextColor(Color.parseColor("#64748B"));
+        tvSessionBadge.setTextSize(10.5f);
+        tvSessionBadge.setSingleLine(true);
+
+        titleCol.addView(titleRow);
+        titleCol.addView(tvSessionBadge);
 
         Button btnTopBg = new Button(this); btnTopBg.setText("⚙"); btnTopBg.setTextColor(Color.parseColor("#38BDF8")); btnTopBg.setTextSize(16f);
         btnTopBg.setBackground(roundedBg(Color.parseColor("#1E293B"), 10, Color.parseColor("#334155"), 1)); btnTopBg.setPadding(0, 0, 0, 0);
@@ -381,6 +455,7 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url); if (url == null || url.equals("about:blank")) return;
                 CookieManager.getInstance().flush();
+                updateSessionBadge(true);
                 handler.postDelayed(() -> {
                     if (internalWebView != null && webOverlay.getVisibility() == View.VISIBLE) {
                         String js = EXTRACT_NAME_JS_TEMPLATE.replace("__FB_QUERY__", pendingFallbackQuery.replace("'", "")).replace("__FB_FIELD__", pendingFallbackField.replace("'", ""));
@@ -418,6 +493,7 @@ public class MainActivity extends Activity {
         bgWebView.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url); CookieManager.getInstance().flush();
+                updateSessionBadge(true);
                 if (isExtracting) handler.postDelayed(() -> injectBgScript(), 1000);
             }
         });
@@ -425,7 +501,7 @@ public class MainActivity extends Activity {
 
     private void showBackgroundOverlay() {
         bgOverlay.setVisibility(View.VISIBLE);
-        if (bgWebView.getUrl() == null || bgWebView.getUrl().equals("about:blank")) bgWebView.loadUrl("https://pacs.omegascaneg.com/viewer/");
+        if (bgWebView.getUrl() == null || bgWebView.getUrl().equals("about:blank")) bgWebView.loadUrl(PACS_HOST);
     }
 
     private void startBackgroundExtraction() {
@@ -510,7 +586,7 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void onLoginSuccess() {
-            runOnUiThread(() -> { bgOverlay.setVisibility(View.INVISIBLE); if (isExtracting) tvProgressStatus.setText("تم تسجيل الدخول، جاري الاستخراج..."); });
+            runOnUiThread(() -> { bgOverlay.setVisibility(View.INVISIBLE); updateSessionBadge(true); if (isExtracting) tvProgressStatus.setText("تم تسجيل الدخول، جاري الاستخراج..."); });
         }
         @JavascriptInterface public void onShareUrlFound(String url) {
             runOnUiThread(() -> {
@@ -548,7 +624,7 @@ public class MainActivity extends Activity {
         idRow.addView(etPatientId); idRow.addView(btnClearId); idRow.addView(btnPaste); idCard.addView(idRow);
         LinearLayout nameRow = new LinearLayout(this); nameRow.setOrientation(LinearLayout.HORIZONTAL); nameRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams nrLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); nrLp.topMargin = dp(8); nameRow.setLayoutParams(nrLp);
-        etPatientName = makeInput("بحث بالاسم (أول أو جزء من الاسم)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        etPatientName = makeInput("بحث بالاسم (مثال: AHMED HASSAN — يجيب أي اسم فيه الاسمين)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         etPatientName.setImeOptions(EditorInfo.IME_ACTION_SEARCH); etPatientName.setLayoutParams(new LinearLayout.LayoutParams(0, dp(46), 1f));
         etPatientName.setOnEditorActionListener((v, a, e) -> { if (a == EditorInfo.IME_ACTION_SEARCH || a == EditorInfo.IME_ACTION_DONE || (e != null && e.getKeyCode() == KeyEvent.KEYCODE_ENTER && e.getAction() == KeyEvent.ACTION_DOWN)) { openListWithFilters(); return true; } return false; });
         Button btnClearName = new Button(this); btnClearName.setText("✕"); btnClearName.setTextColor(Color.parseColor("#94A3B8")); btnClearName.setTextSize(14f);
@@ -765,7 +841,20 @@ public class MainActivity extends Activity {
         String idRaw = etPatientId.getText().toString().trim(), nameRaw = etPatientName.getText().toString().trim(), accRaw = etAccession.getText().toString().trim(), descRaw = etStudyDesc.getText().toString().trim(), bodyRaw = etBodyPart.getText().toString().trim(), studyIdRaw = etStudyId.getText().toString().trim(), birthRaw = etBirthDate.getText().toString().trim(), commentsRaw = etComments.getText().toString().trim();
         List<String> params = new ArrayList<>(), summary = new ArrayList<>(); String fbQuery = "", fbField = "";
         if (!idRaw.isEmpty()) { for (String id : idRaw.split("[\\s,]+")) if (!id.trim().isEmpty()) params.add("patientid=" + encode(id.trim())); summary.add("ID: " + idRaw); }
-        if (!nameRaw.isEmpty()) { String cn = nameRaw.replace("*", "").replace("%", "").replaceAll("\\s+", " ").trim(); params.add("patientname=%2A%2A%25" + encode(cn) + "%25"); summary.add("الاسم: " + cn); fbQuery = cn; fbField = "name"; }
+        if (!nameRaw.isEmpty()) {
+            String cleanName = nameRaw.replace("*", "").replace("%", "").replaceAll("\\s+", " ").trim();
+            String[] words = cleanName.split(" ");
+            StringBuilder pattern = new StringBuilder("%2A%2A%25");
+            for (String w : words) {
+                if (!w.isEmpty()) {
+                    pattern.append(encode(w)).append("%25");
+                }
+            }
+            params.add("patientname=" + pattern.toString());
+            summary.add("الاسم: " + cleanName);
+            fbQuery = cleanName;
+            fbField = "name";
+        }
         if (!accRaw.isEmpty()) { params.add("accessionnumber=" + encode(accRaw)); summary.add("Acc: " + accRaw); }
         if (!descRaw.isEmpty()) { String cd = descRaw.replace("*", "").replaceAll("\\s+", " ").trim(); params.add("studydescription=" + encode(cd)); summary.add(cd); if (fbQuery.isEmpty()) { fbQuery = cd; fbField = "description"; } }
         if (!bodyRaw.isEmpty()) { String cb = bodyRaw.replace("*", "").replaceAll("\\s+", " ").trim().toUpperCase(Locale.US); params.add("bodypartexamined=" + encode(cb)); summary.add(cb); if (fbQuery.isEmpty()) { fbQuery = cb; fbField = "body"; } }
@@ -936,7 +1025,7 @@ public class MainActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_TEXT, text); startActivity(Intent.createChooser(i, "مشاركة رابط الفحص"));
     }
 
-    @Override protected void onResume() { super.onResume(); refreshLastLink(); }
+    @Override protected void onResume() { super.onResume(); refreshLastLink(); pingPacsServer(); }
     @Override protected void onPause() { super.onPause(); CookieManager.getInstance().flush(); }
     @Override protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
