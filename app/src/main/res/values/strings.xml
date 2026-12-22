@@ -1,3 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SONIC KEM</string>
+    <string name="sc_paste_viewer_short">لصق وفتح Viewer</string>
+    <string name="sc_paste_viewer_long">لصق وفتح الفحص في Viewer</string>
+    <string name="sc_paste_share_short">لصق وShare</string>
+    <string name="sc_paste_share_long">لصق واستخراج رابط Share</string>
+    <string name="sc_today_short">فحوصات اليوم</string>
+    <string name="sc_today_long">عرض فحوصات اليوم</string>
 </resources>
