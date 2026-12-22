@@ -4,8 +4,8 @@
         android:shortcutId="paste_viewer"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="لصق وفتح Viewer"
-        android:shortcutLongLabel="لصق وفتح الفحص في Viewer">
+        android:shortcutShortLabel="@string/sc_paste_viewer_short"
+        android:shortcutLongLabel="@string/sc_paste_viewer_long">
         <intent
             android:action="com.omegascan.pacsopener.ACTION_PASTE_VIEWER"
             android:targetPackage="com.omegascan.pacsopener"
@@ -15,8 +15,8 @@
         android:shortcutId="paste_share"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="لصق وShare"
-        android:shortcutLongLabel="لصق واستخراج رابط Share">
+        android:shortcutShortLabel="@string/sc_paste_share_short"
+        android:shortcutLongLabel="@string/sc_paste_share_long">
         <intent
             android:action="com.omegascan.pacsopener.ACTION_PASTE_SHARE"
             android:targetPackage="com.omegascan.pacsopener"
@@ -26,8 +26,8 @@
         android:shortcutId="today_list"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="فحوصات اليوم"
-        android:shortcutLongLabel="عرض فحوصات اليوم">
+        android:shortcutShortLabel="@string/sc_today_short"
+        android:shortcutLongLabel="@string/sc_today_long">
         <intent
             android:action="com.omegascan.pacsopener.ACTION_TODAY_LIST"
             android:targetPackage="com.omegascan.pacsopener"
