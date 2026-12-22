@@ -1,5 +1,6 @@
 package com.omegascan.pacsopener;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlarmManager;
@@ -18,6 +19,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -63,6 +65,11 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -84,6 +91,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
 
@@ -106,11 +115,12 @@ public class MainActivity extends Activity {
     private static final int PERSIST_NOTIF_ID       = 7701;
 
     // Request Codes
-    private static final int REQ_VOICE_ID   = 101;
-    private static final int REQ_VOICE_NAME = 102;
+    private static final int REQ_VOICE_ID    = 101;
+    private static final int REQ_VOICE_NAME  = 102;
     private static final int REQ_EXPORT_JSON = 103;
     private static final int REQ_IMPORT_JSON = 104;
     private static final int REQ_CAMERA_SCAN = 105;
+    private static final int REQ_CAMERA_PERM = 201;
 
     // Settings Keys
     private static final String SET_SMART_CACHE    = "set_smart_cache";
@@ -274,7 +284,7 @@ public class MainActivity extends Activity {
     private static final String EXTRACT_NAME_JS_TEMPLATE =
             "(function(){if(window.__fastNameTimer)clearInterval(window.__fastNameTimer);var tries=0,fallbackDone=false,fbQuery='__FB_QUERY__',fbField='__FB_FIELD__';function isVisible(el){if(!el)return false;var r=el.getBoundingClientRect();return r.width>0&&r.height>0;}function setInputVal(el,val){el.focus();var desc=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value');if(desc&&desc.set)desc.set.call(el,val);else el.value=val;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}function tryUiSearchFallback(){if(fallbackDone||!fbQuery)return false;fallbackDone=true;try{var inputs=Array.from(document.querySelectorAll('input[type=text],input:not([type])')).filter(function(i){if(!isVisible(i))return false;var ph=(i.placeholder||'').toLowerCase();return ph.indexOf('date')===-1&&ph.indexOf('start')===-1&&ph.indexOf('end')===-1;});if(inputs.length>0){var target=inputs[0],sel=document.querySelector('select');if(sel&&fbField){var match=Array.from(sel.options).find(function(o){return(o.text+' '+o.value).toLowerCase().indexOf(fbField)!==-1;});if(match){sel.value=match.value;sel.dispatchEvent(new Event('change',{bubbles:true}));}}setInputVal(target,fbQuery);var btns=Array.from(document.querySelectorAll('button,a,div')).filter(function(b){if(!isVisible(b))return false;var r=b.getBoundingClientRect();return r.top<260&&r.width<90&&((b.title||'').toLowerCase().indexOf('search')!==-1||(b.innerText||'').trim().toLowerCase()==='search'||b.querySelector('.fa-search,.glyphicon-search,svg'));});if(btns.length>0)btns[btns.length-1].click();target.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,which:13,bubbles:true}));return true;}}catch(e){}return false;}function findName(){try{var bodyTxt=document.body?document.body.innerText:'';if(bodyTxt.indexOf('No items found')!==-1){if(!fallbackDone&&fbQuery){tryUiSearchFallback();return '';}return '__EMPTY__';}var trs=document.querySelectorAll('tbody tr, table tr');for(var j=0;j<trs.length;j++){var row=trs[j];if(!isVisible(row))continue;var tds=row.querySelectorAll('td');if(tds.length<3||(row.innerText||'').trim().length<=5)continue;var table=row.closest('table');if(table){var ths=table.querySelectorAll('thead th, tr th');for(var k=0;k<ths.length;k++){if((ths[k].innerText||'').trim().toLowerCase().indexOf('name')!==-1&&tds[k]){var v=(tds[k].innerText||'').trim();if(v.length>1)return v;}}}var fb=(tds[2].innerText||'').trim();if(fb.length>1)return fb;}}catch(e){}return '';}window.__fastNameTimer=setInterval(function(){tries++;var name=findName();if(name==='__EMPTY__'){clearInterval(window.__fastNameTimer);try{AndroidFastBridge.onNoItemsFound();}catch(e){}}else if(name){clearInterval(window.__fastNameTimer);try{AndroidFastBridge.onPatientNameFound(name);}catch(e){}}else if(tries>=22){clearInterval(window.__fastNameTimer);}},500);})();";
 
-    // STABLE SHARE JS (kept untouched from v3.2 with single-click fix + optional zero-image check)
+    // STABLE SHARE JS (untouched)
     private static final String BG_SHARE_JS_TEMPLATE =
             "(function(){if(window.__sonicShareRunning)return;window.__sonicShareRunning=true;const PACS_HOST='pacs.omegascaneg.com',TARGET_URL='__TARGET_URL__',sleep=ms=>new Promise(r=>setTimeout(r,ms));function sendStatus(m){try{AndroidBgBridge.onStatus(m);}catch(e){}}function isVisible(el){if(!el)return false;const r=el.getBoundingClientRect(),s=window.getComputedStyle(el);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';}function realClick(el){if(!el)return;['mousedown','mouseup','click'].forEach(t=>el.dispatchEvent(new MouseEvent(t,{bubbles:true,cancelable:true,view:window})));}function setInputVal(el,val){if(!el)return;el.focus();const d=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value');if(d&&d.set)d.set.call(el,val);else el.value=val;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}function isValidViewerUrl(u){if(!u||u.length<25)return false;const l=u.toLowerCase();return(l.includes(PACS_HOST)||l.includes(window.location.host.toLowerCase()))&&l.includes('viewer')&&!l.includes('#/list');}function findViewerUrl(){const lbl=Array.from(document.querySelectorAll('div,tr,li,label,span')).find(el=>el.children.length===0&&(el.innerText||'').trim()==='Viewer');if(lbl){let p=lbl.parentElement;for(let i=0;i<4&&p;i++){const inp=p.querySelector('input[type=text],input:not([type=checkbox]):not([type=radio]),textarea');if(inp&&inp.value&&inp.value.trim().startsWith('http'))return inp.value.trim();const a=p.querySelector('a[href^=\"http\"]');if(a&&a.href)return a.href.trim();const c=p.querySelector('[data-clipboard-text]');if(c&&c.getAttribute('data-clipboard-text').startsWith('http'))return c.getAttribute('data-clipboard-text').trim();p=p.parentElement;}}const inps=Array.from(document.querySelectorAll('input,textarea')).filter(i=>i.value&&i.value.trim().startsWith('http')),vIn=inps.find(i=>isValidViewerUrl(i.value));if(vIn)return vIn.value.trim();if(inps.length>=2)return inps[1].value.trim();const ls=Array.from(document.querySelectorAll('a[href^=\"http\"]')).filter(a=>a.href.includes(PACS_HOST)),vL=ls.find(a=>isValidViewerUrl(a.href));if(vL)return vL.href.trim();if(ls.length>=2)return ls[1].href.trim();return null;}function extractPatientName(row){try{const tds=Array.from(row.querySelectorAll('td')),t=row.closest('table');if(t){const ths=Array.from(t.querySelectorAll('thead th, tr th')),idx=ths.findIndex(th=>(th.innerText||'').trim().toLowerCase().includes('name'));if(idx>=0&&tds[idx]){const v=(tds[idx].innerText||'').trim();if(v.length>1)return v;}}if(tds.length>=3){const fb=(tds[2].innerText||'').trim();if(fb.length>1)return fb;}}catch(e){}return '';}function findShareButton(){const all=Array.from(document.querySelectorAll('button,a,div,span,i,li'));let b=all.find(el=>isVisible(el)&&el.innerText&&el.innerText.trim()==='Share'&&el.children.length===0);if(b)return b;b=all.find(el=>{if(!isVisible(el))return false;const r=el.getBoundingClientRect();if(r.top>350||r.width>120||r.height>120)return false;const a=[el.getAttribute('title'),el.getAttribute('aria-label'),el.getAttribute('data-original-title'),el.getAttribute('ng-click'),el.getAttribute('uib-tooltip'),el.getAttribute('tooltip'),typeof el.className==='string'?el.className:'',el.id].join(' ').toLowerCase();return a.includes('share')&&!a.includes('unshare');});if(b)return b.closest('button,a,li')||b;b=Array.from(document.querySelectorAll('button,a,li')).find(el=>isVisible(el)&&el.getBoundingClientRect().top<350&&(el.textContent||'').trim().toLowerCase()==='share');if(b)return b;const icons=Array.from(document.querySelectorAll('button,a,i,span,svg')).filter(el=>{if(!isVisible(el))return false;const r=el.getBoundingClientRect();return r.top>40&&r.top<260&&r.width>=16&&r.width<=60&&r.height>=16&&r.height<=60&&(el.innerText||'').trim()==='';}),u=[];for(const el of icons){const r=el.getBoundingClientRect();if(!u.some(x=>Math.abs(x.r.left-r.left)<12&&Math.abs(x.r.top-r.top)<12))u.push({el,r});}u.sort((a,b)=>Math.abs(a.r.top-b.r.top)>15?a.r.top-b.r.top:a.r.left-b.r.left);if(u.length>=7){const t=u[6].el;return t.closest('button,a,li')||t;}return null;}function selectFirstStudyRow(){const trs=Array.from(document.querySelectorAll('tbody tr, table tr')).filter(tr=>isVisible(tr)&&tr.querySelectorAll('td').length>=3&&(tr.innerText||'').trim().length>5);if(trs.length>0){const r=trs[0],pn=extractPatientName(r);if(pn){try{AndroidBgBridge.onPatientNameFound(pn);}catch(e){}}const tds=r.querySelectorAll('td');const target=tds.length>1?tds[1]:r;target.click();return true;}return false;}async function run(){try{sendStatus('جاري البحث عن الفحص في الخلفية...');let asked=false;for(let i=0;i<180;i++){if(!window.__sonicShareRunning)return;const pw=Array.from(document.querySelectorAll('input[type=password]')).find(isVisible);if(pw){if(!asked){asked=true;const ins=Array.from(document.querySelectorAll('input')).filter(el=>isVisible(el)&&el!==pw&&(el.type==='text'||el.type==='email'||!el.type));if(ins.length>0&&!ins[0].value)setInputVal(ins[0],'tech');if(!pw.value)setInputVal(pw,'tech');AndroidBgBridge.onLoginRequired();}await sleep(500);continue;}if(asked){asked=false;AndroidBgBridge.onLoginSuccess();if(TARGET_URL&&!window.location.href.includes('patientid=')){window.location.href=TARGET_URL;await sleep(1500);continue;}}const bt=document.body?document.body.innerText:'';if(bt.includes('Share Study/Patient')||bt.includes('Information of Share'))break;if(selectFirstStudyRow()){await sleep(500);break;}await sleep(400);}if(!window.__sonicShareRunning)return;const bn=document.body?document.body.innerText:'';if(!bn.includes('Share Study/Patient')&&!bn.includes('Information of Share')){sendStatus('جاري الضغط على أيقونة Share...');let sb=null;for(let i=0;i<15;i++){if(!window.__sonicShareRunning)return;sb=findShareButton();if(sb)break;await sleep(300);}if(!sb){AndroidBgBridge.onError('لم يتم العثور على الفحص أو زر Share');return;}realClick(sb);for(let i=0;i<25;i++){await sleep(250);if(document.body.innerText.includes('Share Study/Patient'))break;}}if(!window.__sonicShareRunning)return;if(document.body.innerText.includes('Share Study/Patient')){sendStatus('جاري إنشاء رابط Viewer (90 يوم)...');const g=Array.from(document.querySelectorAll('label,span,div')).find(el=>isVisible(el)&&el.innerText&&el.innerText.trim()==='Guest');if(g){realClick(g);const rad=g.querySelector('input[type=radio]')||g.previousElementSibling;if(rad)realClick(rad);}await sleep(200);const dy=Array.from(document.querySelectorAll('button,span,div,label')).find(el=>isVisible(el)&&el.innerText&&el.innerText.trim()==='90 days');if(dy)realClick(dy);await sleep(200);const cf=Array.from(document.querySelectorAll('button')).filter(el=>isVisible(el)&&el.innerText&&el.innerText.trim()==='Share').sort((a,b)=>b.getBoundingClientRect().top-a.getBoundingClientRect().top);if(cf.length>0)realClick(cf[0]);}let f=null;for(let a=0;a<480;a++){if(!window.__sonicShareRunning)return;await sleep(500);const tx=document.body?document.body.innerText:'',pr=tx.match(/Sharing\\s+\\d+%/i);if(pr){sendStatus('الموقع يجهز الرابط: '+pr[0]);continue;}if(!tx.includes('Information of Share'))continue;f=findViewerUrl();if(f)break;}if(f&&window.__sonicShareRunning)AndroidBgBridge.onShareUrlFound(f);else if(window.__sonicShareRunning)AndroidBgBridge.onError('لم يتم العثور على رابط Viewer — تأكد من رقم المريض');}catch(e){if(window.__sonicShareRunning)AndroidBgBridge.onError('حدث خطأ أثناء الاستخراج، حاول مرة أخرى');}finally{window.__sonicShareRunning=false;}}run();})();";
 
@@ -323,6 +333,71 @@ public class MainActivity extends Activity {
             Uri notifUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
             RingtoneManager.getRingtone(getApplicationContext(), notifUri).play();
         } catch (Exception ignored) {}
+    }
+
+    // ==================== CAMERA OCR (ML KIT OFFLINE) ====================
+
+    private void launchCameraOcr() {
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA_PERM);
+            return;
+        }
+        try {
+            Intent camIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            startActivityForResult(camIntent, REQ_CAMERA_SCAN);
+        } catch (Exception e) {
+            Toast.makeText(this, "تعذر فتح الكاميرا على هذا الجهاز", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CAMERA_PERM) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                launchCameraOcr();
+            } else {
+                Toast.makeText(this, "يرجى السماح بإذن الكاميرا لقراءة الكود", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private void runMlKitOcr(Bitmap bmp) {
+        if (bmp == null) {
+            Toast.makeText(this, "لم يتم التقاط صورة", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, "جاري قراءة الكود من الصورة...", Toast.LENGTH_SHORT).show();
+        InputImage image = InputImage.fromBitmap(bmp, 0);
+        TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+        recognizer.process(image)
+                .addOnSuccessListener(visionText -> {
+                    String raw = normalizeDigits(visionText.getText());
+                    Set<String> foundNumbers = new LinkedHashSet<>();
+                    Matcher m = Pattern.compile("\\d{3,15}").matcher(raw);
+                    while (m.find()) {
+                        foundNumbers.add(m.group());
+                    }
+                    if (foundNumbers.isEmpty()) {
+                        Toast.makeText(this, "لم يتم العثور على أرقام واضحة — قرّب الكاميرا من الكود", Toast.LENGTH_LONG).show();
+                    } else if (foundNumbers.size() == 1) {
+                        String code = foundNumbers.iterator().next();
+                        etPatientId.setText(code);
+                        etPatientId.setSelection(code.length());
+                        Toast.makeText(this, "تم قراءة الكود: " + code, Toast.LENGTH_SHORT).show();
+                    } else {
+                        String[] arr = foundNumbers.toArray(new String[0]);
+                        new AlertDialog.Builder(this)
+                                .setTitle("اختر كود المريض (Patient ID)")
+                                .setItems(arr, (d1, which) -> {
+                                    etPatientId.setText(arr[which]);
+                                    etPatientId.setSelection(arr[which].length());
+                                })
+                                .setNegativeButton("إلغاء", null)
+                                .show();
+                    }
+                })
+                .addOnFailureListener(e -> Toast.makeText(this, "فشل قراءة النص من الصورة", Toast.LENGTH_SHORT).show());
     }
 
     // ==================== PERSISTENT QUICK NOTIFICATION ====================
@@ -413,7 +488,6 @@ public class MainActivity extends Activity {
     private String transliterateArabicToEnglish(String input) {
         if (input == null || input.isEmpty()) return "";
         if (!isSettingEnabled(SET_TRANSLITERATE, true)) return input;
-        // Only transliterate if it contains Arabic characters
         if (!input.matches(".*[\\u0600-\\u06FF].*")) return input;
 
         Map<String, String> common = new LinkedHashMap<>();
@@ -438,11 +512,8 @@ public class MainActivity extends Activity {
         StringBuilder out = new StringBuilder();
         for (String p : parts) {
             if (out.length() > 0) out.append(" ");
-            if (common.containsKey(p)) {
-                out.append(common.get(p));
-            } else {
-                out.append(fallbackCharTranslit(p));
-            }
+            if (common.containsKey(p)) out.append(common.get(p));
+            else out.append(fallbackCharTranslit(p));
         }
         return out.toString();
     }
@@ -579,11 +650,8 @@ public class MainActivity extends Activity {
             ArrayList<String> res = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (res != null && !res.isEmpty()) {
                 String txt = normalizeDigits(res.get(0));
-                if (requestCode == REQ_VOICE_ID) {
-                    etPatientId.setText(txt.replaceAll("\\s+", ""));
-                } else {
-                    etPatientName.setText(txt);
-                }
+                if (requestCode == REQ_VOICE_ID) etPatientId.setText(txt.replaceAll("\\s+", ""));
+                else etPatientName.setText(txt);
             }
         } else if (requestCode == REQ_EXPORT_JSON && data.getData() != null) {
             try (OutputStream os = getContentResolver().openOutputStream(data.getData())) {
@@ -610,7 +678,9 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "ملف غير صالح", Toast.LENGTH_SHORT).show();
             }
         } else if (requestCode == REQ_CAMERA_SCAN) {
-            Toast.makeText(this, "يمكنك استخدام Google Lens أو لصق الكود الملتقط هنا", Toast.LENGTH_SHORT).show();
+            Bundle extras = data.getExtras();
+            Bitmap bmp = extras != null ? (Bitmap) extras.get("data") : null;
+            runMlKitOcr(bmp);
         }
     }
 
@@ -645,7 +715,6 @@ public class MainActivity extends Activity {
         box.addView(makeSettingSwitch("وضع التوفير (Lite Mode)", "يوقف صور WebView لتسريع التحميل", SET_LITE_MODE, false));
         box.addView(makeSettingSwitch("إبقاء الشاشة مضاءة (Viewer)", "عدم إغلاق الشاشة أثناء عرض الأشعة", SET_KEEP_SCREEN_ON, true));
 
-        // Persistent Notification Switch
         LinearLayout notifRow = makeSettingSwitch("إشعار ثابت للوصول السريع", "أزرار لصق وفتح / Share في الستارة", SET_PERSIST_NOTIF, false);
         Switch swN = (Switch) notifRow.getChildAt(1);
         swN.setOnCheckedChangeListener((bv, isChecked) -> {
@@ -654,7 +723,6 @@ public class MainActivity extends Activity {
         });
         box.addView(notifRow);
 
-        // Template Picker
         Button btnTpl = makeSmallActionBtn("قالب رسالة واتساب: " + getTemplateLabel(), "#1E293B", () -> {
             String[] names = {"قياسي (الاسم + الكود + الرابط)", "رسمي للطبيب", "مبسّط للمريض (مع تعليمات)"};
             String[] vals = {"standard", "doctor", "patient"};
@@ -666,7 +734,6 @@ public class MainActivity extends Activity {
         });
         box.addView(btnTpl);
 
-        // Theme Picker
         Button btnTheme = makeSmallActionBtn("تغيير الثيم الداكن (أزرق / AMOLED / رمادي)", "#1E293B", () -> {
             String[] names = {"أزرق ليلي (الافتراضي)", "أسود كامل (AMOLED)", "رمادي طبي (Slate)"};
             String[] vals = {"navy", "amoled", "slate"};
@@ -678,7 +745,6 @@ public class MainActivity extends Activity {
         });
         box.addView(btnTheme);
 
-        // Server URL Config
         Button btnServer = makeSmallActionBtn("رابط السيرفر (دومين خارجي / LAN محلي)", "#1E293B", () -> {
             EditText etUrl = makeInput(DEFAULT_PACS_HOST, InputType.TYPE_TEXT_VARIATION_URI);
             etUrl.setText(getPacHost());
@@ -695,7 +761,6 @@ public class MainActivity extends Activity {
         });
         box.addView(btnServer);
 
-        // Backup Row
         LinearLayout bkRow = new LinearLayout(this);
         bkRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams bkLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -820,7 +885,7 @@ public class MainActivity extends Activity {
     // ==================== UPDATE CHECKER & DIRECT APK INSTALL ====================
 
     private String getAppVersionName() {
-        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "3.2"; }
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "4.2"; }
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -943,7 +1008,6 @@ public class MainActivity extends Activity {
         tvSessionBadge = new TextView(this); tvSessionBadge.setText("جاري فحص السيرفر..."); tvSessionBadge.setTextColor(Color.parseColor("#64748B")); tvSessionBadge.setTextSize(10f); tvSessionBadge.setSingleLine(true);
         titleCol.addView(titleRow); titleCol.addView(tvSessionBadge);
 
-        // Quick Reminder Button
         Button btnRemind = new Button(this); btnRemind.setText("⏱"); btnRemind.setTextColor(Color.parseColor("#FDE68A")); btnRemind.setTextSize(14f);
         btnRemind.setBackground(roundedBg(Color.parseColor(colBorder), 10, Color.parseColor("#334155"), 1)); btnRemind.setPadding(0, 0, 0, 0);
         LinearLayout.LayoutParams rmLp = new LinearLayout.LayoutParams(dp(32), dp(32)); rmLp.setMarginEnd(dp(5)); btnRemind.setLayoutParams(rmLp);
@@ -961,7 +1025,6 @@ public class MainActivity extends Activity {
         modeToggle.addView(btnModeInternal); modeToggle.addView(btnModeExternal);
         header.addView(logo); header.addView(titleCol); header.addView(btnRemind); header.addView(btnSettings); header.addView(modeToggle); root.addView(header);
 
-        // Quick Paste Banner
         quickPasteBanner = new LinearLayout(this);
         quickPasteBanner.setOrientation(LinearLayout.HORIZONTAL);
         quickPasteBanner.setGravity(Gravity.CENTER_VERTICAL);
@@ -1076,7 +1139,6 @@ public class MainActivity extends Activity {
         btnOpenExt.setOnClickListener(v -> { WebView wv = getActiveInternalWebView(); openExternalBrowser((wv != null && wv.getUrl() != null && !wv.getUrl().equals("about:blank")) ? wv.getUrl() : currentWebUrl); });
         topBar.addView(btnCloseWeb); topBar.addView(tvWebTitle); topBar.addView(btnShareFromWeb); topBar.addView(btnReloadWeb); topBar.addView(btnOpenExt);
 
-        // Multi-Tab Bar (Compare 2 Patients)
         LinearLayout multiTabBar = new LinearLayout(this);
         multiTabBar.setOrientation(LinearLayout.HORIZONTAL);
         multiTabBar.setBackgroundColor(Color.parseColor(colBg));
@@ -1096,7 +1158,6 @@ public class MainActivity extends Activity {
         internalWebView2 = createConfiguredWebView();
         internalWebView2.setVisibility(View.GONE);
 
-        // Quick Bottom Toolbar (List / Zoom / Rotate)
         LinearLayout bottomBar = new LinearLayout(this);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setBackgroundColor(Color.parseColor(colCard));
@@ -1319,7 +1380,7 @@ public class MainActivity extends Activity {
         etPatientId.setOnEditorActionListener((v, a, e) -> { if (a == EditorInfo.IME_ACTION_GO || a == EditorInfo.IME_ACTION_DONE || (e != null && e.getKeyCode() == KeyEvent.KEYCODE_ENTER && e.getAction() == KeyEvent.ACTION_DOWN)) { openViewer(); return true; } return false; });
 
         Button btnMicId = makeIconBtn("🎤", () -> startVoiceInput(REQ_VOICE_ID));
-        Button btnCamId = makeIconBtn("📷", () -> { try { startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), REQ_CAMERA_SCAN); } catch (Exception e) { Toast.makeText(this, "تعذر فتح الكاميرا", Toast.LENGTH_SHORT).show(); } });
+        Button btnCamId = makeIconBtn("📷", this::launchCameraOcr);
         Button btnClearId = makeIconBtn("✕", () -> { etPatientId.setText(""); etPatientId.requestFocus(); });
         Button btnPaste = new Button(this); btnPaste.setText("لصق"); btnPaste.setAllCaps(false); btnPaste.setTextColor(Color.parseColor("#F8FAFC")); btnPaste.setTextSize(12f); btnPaste.setTypeface(null, Typeface.BOLD);
         btnPaste.setBackground(roundedBg(Color.parseColor("#1E293B"), 10, Color.parseColor("#334155"), 1));
@@ -1377,7 +1438,6 @@ public class MainActivity extends Activity {
         ((LinearLayout.LayoutParams) btnSendLast.getLayoutParams()).setMarginStart(dp(6));
         resBtns.addView(btnCopyLast); resBtns.addView(btnWaLast); resBtns.addView(btnSendLast); resBtns.addView(btnQrLast); lastLinkCard.addView(resBtns); col.addView(lastLinkCard);
 
-        // Quick Shortcuts
         LinearLayout quickCard = new LinearLayout(this); quickCard.setOrientation(LinearLayout.VERTICAL); quickCard.setBackground(roundedBg(Color.parseColor(colCard), 18, Color.parseColor(colBorder), 1)); quickCard.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout.LayoutParams qcLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); qcLp.topMargin = dp(12); quickCard.setLayoutParams(qcLp);
         quickCard.addView(makeLabel("اختصارات فورية (بضغطة واحدة)"));
@@ -1393,7 +1453,6 @@ public class MainActivity extends Activity {
         Button btnCrToday = makeQuickBtn("CR اليوم", "#6D28D9", () -> launchUrl(getBaseList() + "?studydate=today&modality=cr", "فحوصات CR اليوم", "List", "", "", "", ""));
         ((LinearLayout.LayoutParams) btnCrToday.getLayoutParams()).setMarginStart(dp(6)); quickRow2.addView(btnCrToday); quickCard.addView(quickRow2); col.addView(quickCard);
 
-        // Filters
         LinearLayout filterCard = new LinearLayout(this); filterCard.setOrientation(LinearLayout.VERTICAL); filterCard.setBackground(roundedBg(Color.parseColor(colCard), 18, Color.parseColor(colBorder), 1)); filterCard.setPadding(dp(16), dp(16), dp(16), dp(16));
         LinearLayout.LayoutParams fcLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); fcLp.topMargin = dp(12); filterCard.setLayoutParams(fcLp);
         LinearLayout filterHeader = new LinearLayout(this); filterHeader.setOrientation(LinearLayout.HORIZONTAL); filterHeader.setGravity(Gravity.CENTER_VERTICAL); filterHeader.setPadding(0, 0, 0, dp(10));
@@ -1771,9 +1830,7 @@ public class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && quickPasteBanner != null) {
-            checkClipboardForBanner();
-        }
+        if (hasFocus && quickPasteBanner != null) checkClipboardForBanner();
     }
 
     private void checkClipboardForBanner() {
