@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/sc_paste_viewer_long">
         <intent
             android:action="com.omegascan.pacsopener.ACTION_PASTE_VIEWER"
-            android:targetPackage="com.omegascan.pacsopener"
+            android:targetPackage="com.omegascan.pacsopener.allinone"
             android:targetClass="com.omegascan.pacsopener.MainActivity" />
     </shortcut>
     <shortcut
@@ -19,7 +19,7 @@
         android:shortcutLongLabel="@string/sc_paste_share_long">
         <intent
             android:action="com.omegascan.pacsopener.ACTION_PASTE_SHARE"
-            android:targetPackage="com.omegascan.pacsopener"
+            android:targetPackage="com.omegascan.pacsopener.allinone"
             android:targetClass="com.omegascan.pacsopener.MainActivity" />
     </shortcut>
     <shortcut
@@ -30,7 +30,7 @@
         android:shortcutLongLabel="@string/sc_today_long">
         <intent
             android:action="com.omegascan.pacsopener.ACTION_TODAY_LIST"
-            android:targetPackage="com.omegascan.pacsopener"
+            android:targetPackage="com.omegascan.pacsopener.allinone"
             android:targetClass="com.omegascan.pacsopener.MainActivity" />
     </shortcut>
 </shortcuts>
