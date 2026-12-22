@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="paste_viewer"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="لصق وفتح Viewer"
+        android:shortcutLongLabel="لصق وفتح الفحص في Viewer">
+        <intent
+            android:action="com.omegascan.pacsopener.ACTION_PASTE_VIEWER"
+            android:targetPackage="com.omegascan.pacsopener"
+            android:targetClass="com.omegascan.pacsopener.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="paste_share"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="لصق وShare"
+        android:shortcutLongLabel="لصق واستخراج رابط Share">
+        <intent
+            android:action="com.omegascan.pacsopener.ACTION_PASTE_SHARE"
+            android:targetPackage="com.omegascan.pacsopener"
+            android:targetClass="com.omegascan.pacsopener.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="today_list"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="فحوصات اليوم"
+        android:shortcutLongLabel="عرض فحوصات اليوم">
+        <intent
+            android:action="com.omegascan.pacsopener.ACTION_TODAY_LIST"
+            android:targetPackage="com.omegascan.pacsopener"
+            android:targetClass="com.omegascan.pacsopener.MainActivity" />
+    </shortcut>
+</shortcuts>
