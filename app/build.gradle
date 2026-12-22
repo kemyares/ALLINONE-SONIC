@@ -10,8 +10,8 @@ android {
         applicationId "com.omegascan.pacsopener.allinone"
         minSdk 21
         targetSdk 34
-        versionCode 14
-        versionName "4.2"
+        versionCode 15
+        versionName "4.3"
     }
 
     signingConfigs {
@@ -41,4 +41,5 @@ android {
 
 dependencies {
     implementation 'com.google.mlkit:text-recognition:16.0.0'
+    implementation 'com.google.mlkit:barcode-scanning:17.2.0'
 }
