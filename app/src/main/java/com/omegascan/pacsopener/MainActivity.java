@@ -1325,8 +1325,11 @@ public class MainActivity extends Activity {
         root.setLayoutParams(new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         miniShareBar = new LinearLayout(this); miniShareBar.setOrientation(LinearLayout.HORIZONTAL); miniShareBar.setGravity(Gravity.CENTER_VERTICAL);
-        miniShareBar.setBackground(roundedBg(Color.parseColor("#CC4C1D95"), 12, Color.parseColor("#44FFFFFF"), 1));
+        miniShareBar.setBackground(roundedBg(Color.parseColor("#E6121418"), 12, Color.parseColor("#33FFFFFF"), 1));
         miniShareBar.setPadding(dp(12), dp(6), dp(12), dp(6)); miniShareBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams msLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        msLp.setMargins(dp(8), dp(6), dp(8), 0);
+        miniShareBar.setLayoutParams(msLp);
         tvMiniShareText = new TextView(this); tvMiniShareText.setText("جاري استخراج رابط Share في الخلفية..."); tvMiniShareText.setTextColor(Color.WHITE); tvMiniShareText.setTextSize(11f);
         tvMiniShareText.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView btnMiniStop = new TextView(this); btnMiniStop.setText("إيقاف"); btnMiniStop.setTextColor(Color.parseColor("#FCA5A5")); btnMiniStop.setTextSize(11f); btnMiniStop.setTypeface(null, Typeface.BOLD);
@@ -2227,7 +2230,7 @@ public class MainActivity extends Activity {
         nameRow.addView(etPatientName); nameRow.addView(btnClearName); idCard.addView(nameRow);
 
         lastOpenedChip = new LinearLayout(this); lastOpenedChip.setOrientation(LinearLayout.HORIZONTAL); lastOpenedChip.setGravity(Gravity.CENTER_VERTICAL);
-        lastOpenedChip.setBackground(roundedBg(Color.parseColor(colBg), 10, Color.parseColor("#1E3A8A"), 1)); lastOpenedChip.setPadding(dp(10), dp(6), dp(10), dp(6));
+        lastOpenedChip.setBackground(roundedBg(Color.parseColor("#14161B"), 10, Color.parseColor("#28FFFFFF"), 1)); lastOpenedChip.setPadding(dp(10), dp(6), dp(10), dp(6));
         LinearLayout.LayoutParams loLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); loLp.topMargin = dp(8); lastOpenedChip.setLayoutParams(loLp);
         lastOpenedChip.setVisibility(View.GONE);
         tvLastOpened = new TextView(this); tvLastOpened.setTextColor(Color.parseColor(colAccent)); tvLastOpened.setTextSize(11.5f); tvLastOpened.setMaxLines(1); tvLastOpened.setEllipsize(TextUtils.TruncateAt.END);
