@@ -331,13 +331,13 @@ public class MainActivity extends Activity {
     private String getBaseViewer() { return getPacHost() + "#/viewer"; }
 
     private void loadThemePalette() {
-        String mode = prefs.getString(SET_THEME_MODE, "navy");
+        String mode = prefs.getString(SET_THEME_MODE, "glass");
         if ("amoled".equals(mode)) {
-            colBg = "#000000"; colCard = "#0A0A0A"; colBorder = "#1F2937"; colAccent = "#38BDF8";
+            colBg = "#000000"; colCard = "#33FFFFFF"; colBorder = "#44FFFFFF"; colAccent = "#38BDF8";
         } else if ("slate".equals(mode)) {
-            colBg = "#0F172A"; colCard = "#1E293B"; colBorder = "#334155"; colAccent = "#2DD4BF";
+            colBg = "#0A1020"; colCard = "#2DFFFFFF"; colBorder = "#4DFFFFFF"; colAccent = "#2DD4BF";
         } else {
-            colBg = "#0B1120"; colCard = "#111827"; colBorder = "#1E293B"; colAccent = "#38BDF8";
+            colBg = "#070D1F"; colCard = "#2BFFFFFF"; colBorder = "#59FFFFFF"; colAccent = "#38BDF8";
         }
     }
 
@@ -1265,8 +1265,19 @@ public class MainActivity extends Activity {
     private int dp(int val) { return (int) (val * d); }
 
     private GradientDrawable roundedBg(int color, int radiusDp, int strokeColor, int strokeDp) {
-        GradientDrawable gd = new GradientDrawable(); gd.setColor(color); gd.setCornerRadius(dp(radiusDp));
-        if (strokeDp > 0) gd.setStroke(dp(strokeDp), strokeColor); return gd;
+        GradientDrawable gd;
+        if (color == Color.parseColor(colCard)) {
+            gd = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{Color.parseColor("#33FFFFFF"), Color.parseColor("#14FFFFFF")}
+            );
+        } else {
+            gd = new GradientDrawable();
+            gd.setColor(color);
+        }
+        gd.setCornerRadius(dp(radiusDp));
+        if (strokeDp > 0) gd.setStroke(dp(strokeDp), strokeColor);
+        return gd;
     }
 
     private GradientDrawable gradientBg(int startColor, int endColor, int radiusDp) {
@@ -1274,16 +1285,36 @@ public class MainActivity extends Activity {
         gd.setCornerRadius(dp(radiusDp)); return gd;
     }
 
-    private GradientDrawable glassBackdrop() {
-        GradientDrawable gd = new GradientDrawable(
+    private android.graphics.drawable.Drawable glassBackdrop() {
+        GradientDrawable base = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{
                         Color.parseColor("#0B1633"),
                         Color.parseColor(colBg),
-                        Color.parseColor("#0C2036")
+                        Color.parseColor("#13112E")
                 }
         );
-        return gd;
+        GradientDrawable orbCyan = new GradientDrawable();
+        orbCyan.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        orbCyan.setGradientRadius(dp(260));
+        orbCyan.setGradientCenter(0.85f, 0.12f);
+        orbCyan.setColors(new int[]{Color.parseColor("#5506B6D4"), Color.TRANSPARENT});
+
+        GradientDrawable orbViolet = new GradientDrawable();
+        orbViolet.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        orbViolet.setGradientRadius(dp(280));
+        orbViolet.setGradientCenter(0.15f, 0.48f);
+        orbViolet.setColors(new int[]{Color.parseColor("#557C3AED"), Color.TRANSPARENT});
+
+        GradientDrawable orbBlue = new GradientDrawable();
+        orbBlue.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        orbBlue.setGradientRadius(dp(240));
+        orbBlue.setGradientCenter(0.75f, 0.85f);
+        orbBlue.setColors(new int[]{Color.parseColor("#4410B981"), Color.TRANSPARENT});
+
+        return new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{base, orbCyan, orbViolet, orbBlue}
+        );
     }
 
     // ==================== MAIN UI ====================
