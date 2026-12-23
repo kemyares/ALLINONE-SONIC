@@ -10,8 +10,8 @@ android {
         applicationId "com.omegascan.pacsopener.allinone"
         minSdk 21
         targetSdk 34
-        versionCode 20
-        versionName "4.8"
+        versionCode 21
+        versionName "4.9"
     }
 
     signingConfigs {
