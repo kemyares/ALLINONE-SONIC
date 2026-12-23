@@ -1182,7 +1182,7 @@ public class MainActivity extends Activity {
     // ==================== UPDATE CHECKER ====================
 
     private String getAppVersionName() {
-        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "4.8"; }
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "5.0"; }
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -1274,15 +1274,28 @@ public class MainActivity extends Activity {
         gd.setCornerRadius(dp(radiusDp)); return gd;
     }
 
+    private GradientDrawable glassBackdrop() {
+        GradientDrawable gd = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{
+                        Color.parseColor("#0B1633"),
+                        Color.parseColor(colBg),
+                        Color.parseColor("#0C2036")
+                }
+        );
+        return gd;
+    }
+
     // ==================== MAIN UI ====================
 
     private void buildProUI() {
-        FrameLayout rootFrame = new FrameLayout(this); rootFrame.setBackgroundColor(Color.parseColor(colBg));
+        FrameLayout rootFrame = new FrameLayout(this); rootFrame.setBackground(glassBackdrop());
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         root.setLayoutParams(new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         miniShareBar = new LinearLayout(this); miniShareBar.setOrientation(LinearLayout.HORIZONTAL); miniShareBar.setGravity(Gravity.CENTER_VERTICAL);
-        miniShareBar.setBackgroundColor(Color.parseColor("#4C1D95")); miniShareBar.setPadding(dp(12), dp(5), dp(12), dp(5)); miniShareBar.setVisibility(View.GONE);
+        miniShareBar.setBackground(roundedBg(Color.parseColor("#CC4C1D95"), 12, Color.parseColor("#44FFFFFF"), 1));
+        miniShareBar.setPadding(dp(12), dp(6), dp(12), dp(6)); miniShareBar.setVisibility(View.GONE);
         tvMiniShareText = new TextView(this); tvMiniShareText.setText("جاري استخراج رابط Share في الخلفية..."); tvMiniShareText.setTextColor(Color.WHITE); tvMiniShareText.setTextSize(11f);
         tvMiniShareText.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView btnMiniStop = new TextView(this); btnMiniStop.setText("إيقاف"); btnMiniStop.setTextColor(Color.parseColor("#FCA5A5")); btnMiniStop.setTextSize(11f); btnMiniStop.setTypeface(null, Typeface.BOLD);
@@ -1290,31 +1303,36 @@ public class MainActivity extends Activity {
         miniShareBar.addView(tvMiniShareText); miniShareBar.addView(btnMiniStop); root.addView(miniShareBar);
 
         LinearLayout header = new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setBackgroundColor(Color.parseColor(colCard)); header.setPadding(dp(10), dp(10), dp(10), dp(10));
+        header.setBackground(roundedBg(Color.parseColor(colCard), 20, Color.parseColor(colBorder), 1));
+        header.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        headerLp.setMargins(dp(8), dp(8), dp(8), dp(4));
+        header.setLayoutParams(headerLp);
+        if (Build.VERSION.SDK_INT >= 21) header.setElevation(dp(8));
         ImageView logo = new ImageView(this); logo.setImageResource(R.mipmap.ic_launcher);
         LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(34), dp(34)); logoLp.setMarginEnd(dp(8)); logo.setLayoutParams(logoLp);
         LinearLayout titleCol = new LinearLayout(this); titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         titleCol.setOnClickListener(v -> { pingPacsServer(); checkForGitHubUpdate(true); });
         LinearLayout titleRow = new LinearLayout(this); titleRow.setOrientation(LinearLayout.HORIZONTAL); titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView tvTitle = new TextView(this); tvTitle.setText("SONIC KEM"); tvTitle.setTextColor(Color.parseColor("#F8FAFC")); tvTitle.setTextSize(15f); tvTitle.setTypeface(null, Typeface.BOLD); tvTitle.setSingleLine(true);
+        TextView tvTitle = new TextView(this); tvTitle.setText("SONIC KEM"); tvTitle.setTextColor(Color.parseColor("#F8FAFC")); tvTitle.setTextSize(15.5f); tvTitle.setTypeface(null, Typeface.BOLD); tvTitle.setSingleLine(true);
         TextView tvVer = new TextView(this); tvVer.setText("v" + getAppVersionName()); tvVer.setTextColor(Color.parseColor(colAccent)); tvVer.setTextSize(9.5f); tvVer.setTypeface(null, Typeface.BOLD);
-        tvVer.setBackground(roundedBg(Color.parseColor(colBg), 6, Color.parseColor("#1E3A8A"), 1)); tvVer.setPadding(dp(4), dp(1), dp(4), dp(1));
+        tvVer.setBackground(roundedBg(Color.parseColor("#2238BDF8"), 8, Color.parseColor("#5538BDF8"), 1)); tvVer.setPadding(dp(5), dp(2), dp(5), dp(2));
         LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT); verLp.setMarginStart(dp(5)); tvVer.setLayoutParams(verLp);
         serverDot = new View(this); serverDot.setBackground(roundedBg(Color.parseColor("#F59E0B"), 10, 0, 0));
         LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(9), dp(9)); dotLp.setMarginStart(dp(5)); serverDot.setLayoutParams(dotLp);
         titleRow.addView(tvTitle); titleRow.addView(tvVer); titleRow.addView(serverDot);
-        tvSessionBadge = new TextView(this); tvSessionBadge.setText("جاري فحص السيرفر..."); tvSessionBadge.setTextColor(Color.parseColor("#64748B")); tvSessionBadge.setTextSize(10f); tvSessionBadge.setSingleLine(true);
+        tvSessionBadge = new TextView(this); tvSessionBadge.setText("جاري فحص السيرفر..."); tvSessionBadge.setTextColor(Color.parseColor("#94A3B8")); tvSessionBadge.setTextSize(10f); tvSessionBadge.setSingleLine(true);
         titleCol.addView(titleRow); titleCol.addView(tvSessionBadge);
 
         Button btnRemind = new Button(this); btnRemind.setText("⏱"); btnRemind.setTextColor(Color.parseColor("#FDE68A")); btnRemind.setTextSize(14f);
-        btnRemind.setBackground(roundedBg(Color.parseColor(colBorder), 10, Color.parseColor("#334155"), 1)); btnRemind.setPadding(0, 0, 0, 0);
-        LinearLayout.LayoutParams rmLp = new LinearLayout.LayoutParams(dp(32), dp(32)); rmLp.setMarginEnd(dp(5)); btnRemind.setLayoutParams(rmLp);
+        btnRemind.setBackground(roundedBg(Color.parseColor("#22FFFFFF"), 12, Color.parseColor(colBorder), 1)); btnRemind.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams rmLp = new LinearLayout.LayoutParams(dp(34), dp(34)); rmLp.setMarginEnd(dp(6)); btnRemind.setLayoutParams(rmLp);
         btnRemind.setOnClickListener(v -> showReminderDialog());
 
         Button btnSettings = new Button(this); btnSettings.setText("⚙"); btnSettings.setTextColor(Color.parseColor(colAccent)); btnSettings.setTextSize(15f);
-        btnSettings.setBackground(roundedBg(Color.parseColor(colBorder), 10, Color.parseColor("#334155"), 1)); btnSettings.setPadding(0, 0, 0, 0);
-        LinearLayout.LayoutParams bgBtnLp = new LinearLayout.LayoutParams(dp(32), dp(32)); bgBtnLp.setMarginEnd(dp(5)); btnSettings.setLayoutParams(bgBtnLp);
+        btnSettings.setBackground(roundedBg(Color.parseColor("#22FFFFFF"), 12, Color.parseColor(colBorder), 1)); btnSettings.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams bgBtnLp = new LinearLayout.LayoutParams(dp(34), dp(34)); bgBtnLp.setMarginEnd(dp(6)); btnSettings.setLayoutParams(bgBtnLp);
         btnSettings.setOnClickListener(v -> showSettingsDialog());
 
         LinearLayout modeToggle = new LinearLayout(this); modeToggle.setOrientation(LinearLayout.HORIZONTAL);
