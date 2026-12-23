@@ -2208,11 +2208,25 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable s) {}
         });
 
-        Button btnGalId = makeIconBtn("🖼", this::launchGalleryOcr);
-        Button btnCamId = makeIconBtn("📷", this::launchCameraOcr);
+        android.widget.ImageButton btnGalId = new android.widget.ImageButton(this);
+        btnGalId.setImageResource(R.drawable.ic_gallery);
+        btnGalId.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        btnGalId.setBackground(roundedBg(Color.parseColor("#1E222A"), 11, Color.parseColor("#2EFFFFFF"), 1));
+        btnGalId.setPadding(dp(11), dp(11), dp(11), dp(11));
+        LinearLayout.LayoutParams galLp = new LinearLayout.LayoutParams(dp(44), dp(46)); galLp.setMarginStart(dp(4)); btnGalId.setLayoutParams(galLp);
+        btnGalId.setOnClickListener(v -> launchGalleryOcr());
+
+        android.widget.ImageButton btnCamId = new android.widget.ImageButton(this);
+        btnCamId.setImageResource(R.drawable.ic_camera);
+        btnCamId.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        btnCamId.setBackground(roundedBg(Color.parseColor("#1E222A"), 11, Color.parseColor("#2EFFFFFF"), 1));
+        btnCamId.setPadding(dp(11), dp(11), dp(11), dp(11));
+        LinearLayout.LayoutParams camLp = new LinearLayout.LayoutParams(dp(44), dp(46)); camLp.setMarginStart(dp(4)); btnCamId.setLayoutParams(camLp);
+        btnCamId.setOnClickListener(v -> launchCameraOcr());
+
         Button btnClearId = makeIconBtn("✕", () -> { etPatientId.setText(""); etPatientId.requestFocus(); });
         Button btnPaste = new Button(this); btnPaste.setText("لصق"); btnPaste.setAllCaps(false); btnPaste.setTextColor(Color.parseColor("#F8FAFC")); btnPaste.setTextSize(12f); btnPaste.setTypeface(null, Typeface.BOLD);
-        btnPaste.setBackground(roundedBg(Color.parseColor("#1E293B"), 10, Color.parseColor("#334155"), 1));
+        btnPaste.setBackground(roundedBg(Color.parseColor("#1E222A"), 11, Color.parseColor("#2EFFFFFF"), 1));
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(dp(46), dp(46)); pLp.setMarginStart(dp(4)); btnPaste.setLayoutParams(pLp);
         btnPaste.setOnClickListener(v -> pasteFromClipboard(true));
 
