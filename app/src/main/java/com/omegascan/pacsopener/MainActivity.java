@@ -444,7 +444,7 @@ public class MainActivity extends Activity {
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setDatabaseEnabled(true);
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         monitorWebView.addJavascriptInterface(new MonitorBridge(), "AndroidMonitorBridge");
         monitorWebView.setWebViewClient(new WebViewClient() {
             @Override
@@ -1182,7 +1182,7 @@ public class MainActivity extends Activity {
     // ==================== UPDATE CHECKER ====================
 
     private String getAppVersionName() {
-        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "4.6"; }
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "4.8"; }
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -1389,7 +1389,7 @@ public class MainActivity extends Activity {
         WebSettings ws = wv.getSettings();
         ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setDatabaseEnabled(true);
         ws.setCacheMode(WebSettings.LOAD_DEFAULT); ws.setBuiltInZoomControls(true); ws.setDisplayZoomControls(false);
-        ws.setUseWideViewPort(true); ws.setLoadWithOverviewMode(true); ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        ws.setUseWideViewPort(true); ws.setLoadWithOverviewMode(true); ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         ws.setLoadsImagesAutomatically(!isSettingEnabled(SET_LITE_MODE, false));
         wv.setDownloadListener((url, ua, cd, mime, len) -> downloadPdfOrFile(url, ua, cd, mime));
         wv.addJavascriptInterface(new FastJsBridge(), "AndroidFastBridge");
@@ -1966,7 +1966,7 @@ public class MainActivity extends Activity {
         CookieManager cookieManager = CookieManager.getInstance(); cookieManager.setAcceptCookie(true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) cookieManager.setAcceptThirdPartyCookies(bgWebView, true);
         WebSettings settings = bgWebView.getSettings(); settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true); settings.setDatabaseEnabled(true);
-        settings.setBuiltInZoomControls(true); settings.setDisplayZoomControls(false); settings.setUseWideViewPort(true); settings.setLoadWithOverviewMode(true); settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        settings.setBuiltInZoomControls(true); settings.setDisplayZoomControls(false); settings.setUseWideViewPort(true); settings.setLoadWithOverviewMode(true); settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         bgWebView.addJavascriptInterface(new BgBridge(), "AndroidBgBridge"); bgWebView.setWebChromeClient(new WebChromeClient());
         bgWebView.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {

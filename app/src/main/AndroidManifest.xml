@@ -29,7 +29,7 @@
         android:label="SONIC KEM"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
 
         <activity
