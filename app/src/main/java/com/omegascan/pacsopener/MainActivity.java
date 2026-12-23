@@ -333,11 +333,11 @@ public class MainActivity extends Activity {
     private void loadThemePalette() {
         String mode = prefs.getString(SET_THEME_MODE, "glass");
         if ("amoled".equals(mode)) {
-            colBg = "#000000"; colCard = "#33FFFFFF"; colBorder = "#44FFFFFF"; colAccent = "#38BDF8";
+            colBg = "#000000"; colCard = "#1AFFFFFF"; colBorder = "#24FFFFFF"; colAccent = "#E2E8F0";
         } else if ("slate".equals(mode)) {
-            colBg = "#0A1020"; colCard = "#2DFFFFFF"; colBorder = "#4DFFFFFF"; colAccent = "#2DD4BF";
+            colBg = "#08090C"; colCard = "#1EFFFFFF"; colBorder = "#28FFFFFF"; colAccent = "#CBD5E1";
         } else {
-            colBg = "#070D1F"; colCard = "#2BFFFFFF"; colBorder = "#59FFFFFF"; colAccent = "#38BDF8";
+            colBg = "#050507"; colCard = "#1CFFFFFF"; colBorder = "#28FFFFFF"; colAccent = "#38BDF8";
         }
     }
 
@@ -2242,39 +2242,39 @@ public class MainActivity extends Activity {
 
         LinearLayout mainBtns = new LinearLayout(this); mainBtns.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams mbLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); mbLp.topMargin = dp(12); mainBtns.setLayoutParams(mbLp);
-        Button btnOpenViewer = new Button(this); btnOpenViewer.setText("فتح الفحص (Viewer)"); btnOpenViewer.setAllCaps(false); btnOpenViewer.setTextColor(Color.WHITE); btnOpenViewer.setTextSize(13f); btnOpenViewer.setTypeface(null, Typeface.BOLD);
-        btnOpenViewer.setBackground(gradientBg(Color.parseColor("#059669"), Color.parseColor("#10B981"), 12)); btnOpenViewer.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1f)); btnOpenViewer.setOnClickListener(v -> openViewer());
-        Button btnOpenList = new Button(this); btnOpenList.setText("فتح القائمة (List)"); btnOpenList.setAllCaps(false); btnOpenList.setTextColor(Color.WHITE); btnOpenList.setTextSize(13f); btnOpenList.setTypeface(null, Typeface.BOLD);
-        btnOpenList.setBackground(gradientBg(Color.parseColor("#1D4ED8"), Color.parseColor("#2563EB"), 12));
+        Button btnOpenViewer = new Button(this); btnOpenViewer.setText("فتح الفحص (Viewer)"); btnOpenViewer.setAllCaps(false); btnOpenViewer.setTextColor(Color.parseColor("#09090D")); btnOpenViewer.setTextSize(13f); btnOpenViewer.setTypeface(null, Typeface.BOLD);
+        btnOpenViewer.setBackground(roundedBg(Color.parseColor("#F1F5F9"), 12, Color.parseColor("#FFFFFFFF"), 1)); btnOpenViewer.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1f)); btnOpenViewer.setOnClickListener(v -> openViewer());
+        Button btnOpenList = new Button(this); btnOpenList.setText("فتح القائمة (List)"); btnOpenList.setAllCaps(false); btnOpenList.setTextColor(Color.parseColor("#F1F5F9")); btnOpenList.setTextSize(13f); btnOpenList.setTypeface(null, Typeface.BOLD);
+        btnOpenList.setBackground(roundedBg(Color.parseColor("#24FFFFFF"), 12, Color.parseColor("#38FFFFFF"), 1));
         LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(0, dp(44), 1f); lLp.setMarginStart(dp(8)); btnOpenList.setLayoutParams(lLp); btnOpenList.setOnClickListener(v -> openListWithFilters());
         mainBtns.addView(btnOpenViewer); mainBtns.addView(btnOpenList); idCard.addView(mainBtns);
 
-        btnShareViewer = new Button(this); btnShareViewer.setText("استخراج رابط Share تلقائياً (في الخلفية)"); btnShareViewer.setAllCaps(false); btnShareViewer.setTextColor(Color.WHITE); btnShareViewer.setTextSize(13f); btnShareViewer.setTypeface(null, Typeface.BOLD);
-        btnShareViewer.setBackground(gradientBg(Color.parseColor("#7C3AED"), Color.parseColor("#8B5CF6"), 12));
+        btnShareViewer = new Button(this); btnShareViewer.setText("استخراج رابط Share تلقائياً (في الخلفية)"); btnShareViewer.setAllCaps(false); btnShareViewer.setTextColor(Color.parseColor("#E2E8F0")); btnShareViewer.setTextSize(13f); btnShareViewer.setTypeface(null, Typeface.BOLD);
+        btnShareViewer.setBackground(roundedBg(Color.parseColor("#18FFFFFF"), 12, Color.parseColor("#30FFFFFF"), 1));
         LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)); shLp.topMargin = dp(10); btnShareViewer.setLayoutParams(shLp);
         btnShareViewer.setOnClickListener(v -> startBackgroundExtraction()); idCard.addView(btnShareViewer);
 
-        progressCard = new LinearLayout(this); progressCard.setOrientation(LinearLayout.VERTICAL); progressCard.setBackground(roundedBg(Color.parseColor(colBg), 14, Color.parseColor("#334155"), 1)); progressCard.setPadding(dp(14), dp(12), dp(14), dp(12));
+        progressCard = new LinearLayout(this); progressCard.setOrientation(LinearLayout.VERTICAL); progressCard.setBackground(roundedBg(Color.parseColor("#16FFFFFF"), 14, Color.parseColor("#28FFFFFF"), 1)); progressCard.setPadding(dp(14), dp(12), dp(14), dp(12));
         LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); progLp.topMargin = dp(10); progressCard.setLayoutParams(progLp); progressCard.setVisibility(View.GONE);
         LinearLayout progRow = new LinearLayout(this); progRow.setOrientation(LinearLayout.HORIZONTAL); progRow.setGravity(Gravity.CENTER_VERTICAL);
         ProgressBar pb = new ProgressBar(this); LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(dp(22), dp(22)); pbLp.setMarginEnd(dp(10)); pb.setLayoutParams(pbLp);
         tvProgressStatus = new TextView(this); tvProgressStatus.setText("جاري الاستخراج..."); tvProgressStatus.setTextColor(Color.parseColor(colAccent)); tvProgressStatus.setTextSize(12.5f); tvProgressStatus.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         progRow.addView(pb); progRow.addView(tvProgressStatus); progressCard.addView(progRow);
         Button btnCancelShare = new Button(this); btnCancelShare.setText("إيقاف / تغيير الكود"); btnCancelShare.setAllCaps(false); btnCancelShare.setTextColor(Color.parseColor("#FCA5A5")); btnCancelShare.setTextSize(12.5f); btnCancelShare.setTypeface(null, Typeface.BOLD);
-        btnCancelShare.setBackground(roundedBg(Color.parseColor("#450A0A"), 10, Color.parseColor("#DC2626"), 1)); LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)); cancelLp.topMargin = dp(8); btnCancelShare.setLayoutParams(cancelLp); btnCancelShare.setOnClickListener(v -> cancelBackgroundExtraction());
+        btnCancelShare.setBackground(roundedBg(Color.parseColor("#33DC2626"), 10, Color.parseColor("#55DC2626"), 1)); LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)); cancelLp.topMargin = dp(8); btnCancelShare.setLayoutParams(cancelLp); btnCancelShare.setOnClickListener(v -> cancelBackgroundExtraction());
         progressCard.addView(btnCancelShare); idCard.addView(progressCard); col.addView(idCard);
 
-        lastLinkCard = new LinearLayout(this); lastLinkCard.setOrientation(LinearLayout.VERTICAL); lastLinkCard.setBackground(roundedBg(Color.parseColor("#064E3B"), 16, Color.parseColor("#10B981"), 1)); lastLinkCard.setPadding(dp(14), dp(14), dp(14), dp(14));
+        lastLinkCard = new LinearLayout(this); lastLinkCard.setOrientation(LinearLayout.VERTICAL); lastLinkCard.setBackground(roundedBg(Color.parseColor("#E60E1216"), 18, Color.parseColor("#4410B981"), 1)); lastLinkCard.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout.LayoutParams resLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); resLp.topMargin = dp(12); lastLinkCard.setLayoutParams(resLp); lastLinkCard.setVisibility(View.GONE);
         TextView tvResTitle = new TextView(this); tvResTitle.setText("آخر رابط Viewer جاهز"); tvResTitle.setTextColor(Color.parseColor("#6EE7B7")); tvResTitle.setTextSize(12f); tvResTitle.setTypeface(null, Typeface.BOLD); lastLinkCard.addView(tvResTitle);
-        tvPatientInfo = new TextView(this); tvPatientInfo.setTextColor(Color.parseColor("#FDE68A")); tvPatientInfo.setTextSize(14f); tvPatientInfo.setTypeface(null, Typeface.BOLD); tvPatientInfo.setPadding(0, dp(4), 0, dp(2)); lastLinkCard.addView(tvPatientInfo);
-        tvLastLink = new TextView(this); tvLastLink.setTextColor(Color.WHITE); tvLastLink.setTextSize(12f); tvLastLink.setTextDirection(View.TEXT_DIRECTION_LTR); tvLastLink.setMaxLines(2); tvLastLink.setEllipsize(TextUtils.TruncateAt.END); tvLastLink.setPadding(0, dp(2), 0, dp(10)); lastLinkCard.addView(tvLastLink);
+        tvPatientInfo = new TextView(this); tvPatientInfo.setTextColor(Color.parseColor("#F8FAFC")); tvPatientInfo.setTextSize(14f); tvPatientInfo.setTypeface(null, Typeface.BOLD); tvPatientInfo.setPadding(0, dp(4), 0, dp(2)); lastLinkCard.addView(tvPatientInfo);
+        tvLastLink = new TextView(this); tvLastLink.setTextColor(Color.parseColor("#94A3B8")); tvLastLink.setTextSize(11.5f); tvLastLink.setTextDirection(View.TEXT_DIRECTION_LTR); tvLastLink.setMaxLines(2); tvLastLink.setEllipsize(TextUtils.TruncateAt.END); tvLastLink.setPadding(0, dp(2), 0, dp(10)); lastLinkCard.addView(tvLastLink);
         LinearLayout resBtns = new LinearLayout(this); resBtns.setOrientation(LinearLayout.HORIZONTAL);
-        Button btnCopyLast = makeQuickBtn("نسخ", "#10B981", () -> { String l = prefs.getString(KEY_LAST_LINK, ""); if (!l.isEmpty()) copyToClipboard(l); });
-        Button btnWaLast = makeQuickBtn("واتساب", "#16A34A", () -> { String l = prefs.getString(KEY_LAST_LINK, ""); if (!l.isEmpty()) shareToWhatsApp(buildShareMessage(prefs.getString(KEY_LAST_NAME, ""), prefs.getString(KEY_LAST_ID, ""), l)); });
-        Button btnBothLast = makeQuickBtn("الرابط+ID", "#2563EB", () -> { String l = prefs.getString(KEY_LAST_LINK, ""), id = prefs.getString(KEY_LAST_ID, ""); if (!l.isEmpty()) copyToClipboard("ID: " + id + "\n" + l); });
-        Button btnQrLast = new Button(this); btnQrLast.setText("QR"); btnQrLast.setAllCaps(false); btnQrLast.setTextColor(Color.parseColor("#0B1120")); btnQrLast.setTextSize(12f); btnQrLast.setTypeface(null, Typeface.BOLD);
-        btnQrLast.setBackground(roundedBg(Color.parseColor("#FDE68A"), 10, 0, 0)); LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(dp(46), dp(40)); qrLp.setMarginStart(dp(5)); btnQrLast.setLayoutParams(qrLp);
+        Button btnCopyLast = makeQuickBtn("نسخ", "#1E242B", () -> { String l = prefs.getString(KEY_LAST_LINK, ""); if (!l.isEmpty()) copyToClipboard(l); });
+        Button btnWaLast = makeQuickBtn("واتساب", "#123026", () -> { String l = prefs.getString(KEY_LAST_LINK, ""); if (!l.isEmpty()) shareToWhatsApp(buildShareMessage(prefs.getString(KEY_LAST_NAME, ""), prefs.getString(KEY_LAST_ID, ""), l)); });
+        Button btnBothLast = makeQuickBtn("الرابط+ID", "#1E242B", () -> { String l = prefs.getString(KEY_LAST_LINK, ""), id = prefs.getString(KEY_LAST_ID, ""); if (!l.isEmpty()) copyToClipboard("ID: " + id + "\n" + l); });
+        Button btnQrLast = new Button(this); btnQrLast.setText("QR"); btnQrLast.setAllCaps(false); btnQrLast.setTextColor(Color.parseColor("#F8FAFC")); btnQrLast.setTextSize(12f); btnQrLast.setTypeface(null, Typeface.BOLD);
+        btnQrLast.setBackground(roundedBg(Color.parseColor("#24FFFFFF"), 10, Color.parseColor("#38FFFFFF"), 1)); LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(dp(46), dp(40)); qrLp.setMarginStart(dp(5)); btnQrLast.setLayoutParams(qrLp);
         btnQrLast.setOnClickListener(v -> { String l = prefs.getString(KEY_LAST_LINK, ""); if (!l.isEmpty()) showQrDialog(l, prefs.getString(KEY_LAST_NAME, ""), prefs.getString(KEY_LAST_ID, "")); });
         ((LinearLayout.LayoutParams) btnWaLast.getLayoutParams()).setMarginStart(dp(5));
         ((LinearLayout.LayoutParams) btnBothLast.getLayoutParams()).setMarginStart(dp(5));
@@ -2290,15 +2290,15 @@ public class MainActivity extends Activity {
         qHead.addView(qLbl); qHead.addView(bPrevDay); qHead.addView(bNextDay); quickCard.addView(qHead);
 
         LinearLayout quickRow1 = new LinearLayout(this); quickRow1.setOrientation(LinearLayout.HORIZONTAL);
-        quickRow1.addView(makeQuickBtn("فحوصات اليوم", "#0F766E", () -> launchUrl(getBaseList() + "?studydate=today", "فحوصات اليوم", "List", "", "", "", "")));
-        Button btnCtToday = makeQuickBtn("CT اليوم", "#0369A1", () -> launchUrl(getBaseList() + "?studydate=today&modality=ct", "فحوصات CT اليوم", "List", "", "", "", ""));
+        quickRow1.addView(makeQuickBtn("فحوصات اليوم", "#1E222A", () -> launchUrl(getBaseList() + "?studydate=today", "فحوصات اليوم", "List", "", "", "", "")));
+        Button btnCtToday = makeQuickBtn("CT اليوم", "#1E222A", () -> launchUrl(getBaseList() + "?studydate=today&modality=ct", "فحوصات CT اليوم", "List", "", "", "", ""));
         ((LinearLayout.LayoutParams) btnCtToday.getLayoutParams()).setMarginStart(dp(6)); quickRow1.addView(btnCtToday);
-        Button btnMrToday = makeQuickBtn("MR اليوم", "#4338CA", () -> launchUrl(getBaseList() + "?studydate=today&modality=mr", "فحوصات MR اليوم", "List", "", "", "", ""));
+        Button btnMrToday = makeQuickBtn("MR اليوم", "#1E222A", () -> launchUrl(getBaseList() + "?studydate=today&modality=mr", "فحوصات MR اليوم", "List", "", "", "", ""));
         ((LinearLayout.LayoutParams) btnMrToday.getLayoutParams()).setMarginStart(dp(6)); quickRow1.addView(btnMrToday); quickCard.addView(quickRow1);
         LinearLayout quickRow2 = new LinearLayout(this); quickRow2.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams qr2Lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); qr2Lp.topMargin = dp(8); quickRow2.setLayoutParams(qr2Lp);
-        quickRow2.addView(makeQuickBtn("DX اليوم", "#B45309", () -> launchUrl(getBaseList() + "?studydate=today&modality=dx", "فحوصات DX اليوم", "List", "", "", "", "")));
-        Button btnCrToday = makeQuickBtn("CR اليوم", "#6D28D9", () -> launchUrl(getBaseList() + "?studydate=today&modality=cr", "فحوصات CR اليوم", "List", "", "", "", ""));
+        quickRow2.addView(makeQuickBtn("DX اليوم", "#1E222A", () -> launchUrl(getBaseList() + "?studydate=today&modality=dx", "فحوصات DX اليوم", "List", "", "", "", "")));
+        Button btnCrToday = makeQuickBtn("CR اليوم", "#1E222A", () -> launchUrl(getBaseList() + "?studydate=today&modality=cr", "فحوصات CR اليوم", "List", "", "", "", ""));
         ((LinearLayout.LayoutParams) btnCrToday.getLayoutParams()).setMarginStart(dp(6)); quickRow2.addView(btnCrToday); quickCard.addView(quickRow2); col.addView(quickCard);
 
         LinearLayout filterCard = new LinearLayout(this); filterCard.setOrientation(LinearLayout.VERTICAL); filterCard.setBackground(roundedBg(Color.parseColor(colCard), 18, Color.parseColor(colBorder), 1)); filterCard.setPadding(dp(16), dp(14), dp(16), dp(14));
