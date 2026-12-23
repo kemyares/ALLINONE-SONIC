@@ -36,7 +36,7 @@ public class ReminderReceiver extends BroadcastReceiver {
                 ? new android.app.Notification.Builder(context, CHANNEL_ID)
                 : new android.app.Notification.Builder(context);
 
-        nb.setSmallIcon(R.mipmap.ic_launcher)
+        nb.setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("تذكير فحص — SONIC KEM")
                 .setContentText(note)
                 .setAutoCancel(true)

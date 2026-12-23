@@ -24,13 +24,13 @@
         android:required="false" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="SONIC KEM"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".MainActivity"
@@ -78,12 +78,41 @@
                     android:host="pacs.omegascaneg.com"
                     android:scheme="http" />
             </intent-filter>
+
+            <!-- اختصارات أيقونة التطبيق -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- شاشة استخراج ومشاركة روابط PACS -->
+        <activity
+            android:name=".ShareWebViewActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false" />
+
+        <!-- شاشة عرض الويب -->
+        <activity
+            android:name=".WebViewActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false" />
 
         <!-- مستقبل التذكيرات (ReminderReceiver) -->
         <receiver
             android:name=".ReminderReceiver"
             android:exported="false" />
+
+        <!-- ويدجت الشاشة الرئيسية -->
+        <receiver
+            android:name=".SonicWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sonic_widget_info" />
+        </receiver>
 
     </application>
 
