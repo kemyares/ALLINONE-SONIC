@@ -115,12 +115,14 @@ public class MainActivity extends Activity {
     private static final String KEY_LAST_OPENED_TITLE = "last_opened_title";
     private static final String KEY_HISTORY      = "unified_history_json";
     private static final String KEY_USE_INTERNAL = "use_internal_browser";
+    private static final String KEY_KNOWN_IDS    = "known_today_ids";
 
-    // Actions
+    // Actions & Channels
     private static final String ACTION_PASTE_VIEWER = "com.omegascan.pacsopener.ACTION_PASTE_VIEWER";
     private static final String ACTION_PASTE_SHARE  = "com.omegascan.pacsopener.ACTION_PASTE_SHARE";
     private static final String ACTION_TODAY_LIST   = "com.omegascan.pacsopener.ACTION_TODAY_LIST";
     private static final String PERSIST_CHANNEL_ID  = "sonic_kem_quick_bar";
+    private static final String MONITOR_CHANNEL_ID  = "sonic_kem_monitor";
     private static final int PERSIST_NOTIF_ID       = 7701;
 
     // Request Codes
@@ -231,11 +233,12 @@ public class MainActivity extends Activity {
     private String pendingFallbackQuery = "";
     private String pendingFallbackField = "";
 
-    // Batch Scan & Auto-Check
+    // Batch Scan & Live Monitor
     private final List<String> batchQueue = new ArrayList<>();
     private boolean isBatchRunning = false;
     private boolean isAutoCheckRunning = false;
     private Runnable autoCheckRunnable;
+    private WebView monitorWebView;
 
     // Background Share WebView
     private LinearLayout bgOverlay;
@@ -363,6 +366,7 @@ public class MainActivity extends Activity {
         buildProUI();
         setupInternalBrowserOverlay();
         setupBackgroundWebView();
+        setupMonitorWebView();
         registerUpdateDownloadReceiver();
         refreshBrowserToggleStyles();
         refreshLastLink();
@@ -425,6 +429,163 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
+    // ==================== LIVE MONITOR FOR NEW CASES ====================
+
+    @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
+    private void setupMonitorWebView() {
+        monitorWebView = new WebView(this);
+        monitorWebView.setVisibility(View.GONE);
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            cm.setAcceptThirdPartyCookies(monitorWebView, true);
+        }
+        WebSettings ws = monitorWebView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setDatabaseEnabled(true);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        monitorWebView.addJavascriptInterface(new MonitorBridge(), "AndroidMonitorBridge");
+        monitorWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (url == null || url.equals("about:blank")) return;
+                handler.postDelayed(() -> injectMonitorScript(), 2500);
+            }
+        });
+    }
+
+    private void injectMonitorScript() {
+        if (monitorWebView == null) return;
+        String js = "(function(){" +
+                "try{" +
+                "var trs=Array.from(document.querySelectorAll('tbody tr, table tr')).filter(function(tr){return tr.querySelectorAll('td').length>=3;});" +
+                "var list=[];" +
+                "trs.forEach(function(row){" +
+                "var tds=Array.from(row.querySelectorAll('td'));" +
+                "var id=(tds[1]?tds[1].innerText:'').trim();" +
+                "var name=(tds[2]?tds[2].innerText:'').trim();" +
+                "if(id && id.length>=2){list.push(id+'|||'+name);}" +
+                "});" +
+                "AndroidMonitorBridge.onCasesScanned(list.join(';;'));" +
+                "}catch(e){}" +
+                "})();";
+        monitorWebView.evaluateJavascript(js, null);
+    }
+
+    private class MonitorBridge {
+        @JavascriptInterface
+        public void onCasesScanned(String raw) {
+            runOnUiThread(() -> handleMonitoredCases(raw));
+        }
+    }
+
+    private void handleMonitoredCases(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return;
+        Set<String> known = new LinkedHashSet<>();
+        String saved = prefs.getString(KEY_KNOWN_IDS, "");
+        if (!saved.isEmpty()) {
+            for (String s : saved.split(",")) {
+                if (!s.trim().isEmpty()) known.add(s.trim());
+            }
+        }
+
+        boolean firstRun = known.isEmpty();
+        List<String> newIds = new ArrayList<>();
+        List<String> newNames = new ArrayList<>();
+
+        String[] items = raw.split(";;");
+        for (String item : items) {
+            if (!item.contains("|||")) continue;
+            String[] parts = item.split("\\|\\|\\|", 2);
+            String id = parts[0].trim();
+            String name = parts.length > 1 ? parts[1].trim() : "";
+            if (id.isEmpty()) continue;
+
+            if (!known.contains(id)) {
+                known.add(id);
+                if (!firstRun) {
+                    newIds.add(id);
+                    newNames.add(name);
+                }
+            }
+        }
+
+        prefs.edit().putString(KEY_KNOWN_IDS, TextUtils.join(",", known)).apply();
+
+        if (firstRun) {
+            Toast.makeText(this, "تم تسجيل " + known.size() + " حالة حالية — سيراقب التطبيق أي حالة جديدة", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (!newIds.isEmpty()) {
+            String title = newIds.size() == 1
+                    ? "حالة جديدة: " + (!newNames.get(0).isEmpty() ? newNames.get(0) : newIds.get(0))
+                    : "تم رصد " + newIds.size() + " حالات جديدة!";
+            String body = "ID: " + TextUtils.join(", ", newIds);
+            showNewCaseNotification(title, body);
+
+            if (isSettingEnabled(SET_AUTO_SHARE_NEW, false)) {
+                for (String nid : newIds) {
+                    if (!batchQueue.contains(nid) && findExistingShareInHistory(nid) == null) {
+                        batchQueue.add(nid);
+                    }
+                }
+                if (!isExtracting && !batchQueue.isEmpty()) {
+                    isBatchRunning = true;
+                    runNextInBatch();
+                }
+            }
+        }
+    }
+
+    private void showNewCaseNotification(String title, String body) {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(new NotificationChannel(
+                    MONITOR_CHANNEL_ID, "تنبيهات الحالات الجديدة", NotificationManager.IMPORTANCE_HIGH));
+        }
+        int flags = Build.VERSION.SDK_INT >= 23
+                ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+                : PendingIntent.FLAG_UPDATE_CURRENT;
+        PendingIntent pi = PendingIntent.getActivity(this, 99, new Intent(this, MainActivity.class), flags);
+
+        Notification.Builder nb = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, MONITOR_CHANNEL_ID)
+                : new Notification.Builder(this);
+        nb.setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setAutoCancel(true)
+                .setContentIntent(pi);
+        nm.notify((int) System.currentTimeMillis(), nb.build());
+    }
+
+    private void startOrStopAutoCheck() {
+        if (autoCheckRunnable != null) handler.removeCallbacks(autoCheckRunnable);
+        if (!isSettingEnabled(SET_AUTO_CHECK_NEW, false)) {
+            isAutoCheckRunning = false;
+            return;
+        }
+        isAutoCheckRunning = true;
+        autoCheckRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (!isSettingEnabled(SET_AUTO_CHECK_NEW, false)) {
+                    isAutoCheckRunning = false;
+                    return;
+                }
+                if (!isExtracting && monitorWebView != null) {
+                    monitorWebView.loadUrl(getBaseList() + "?studydate=today");
+                }
+                handler.postDelayed(this, 180000); // يفحص كل 3 دقائق
+            }
+        };
+        handler.postDelayed(autoCheckRunnable, 10000);
+    }
+
     // ==================== OCR + BARCODE + FOCUS BOX ====================
 
     private void launchCameraOcr() {
@@ -473,7 +634,6 @@ public class MainActivity extends Activity {
         if (bmp == null) { Toast.makeText(this, "تعذر قراءة الصورة", Toast.LENGTH_SHORT).show(); return; }
         Toast.makeText(this, "جاري فحص الباركود والنص...", Toast.LENGTH_SHORT).show();
 
-        // Focus Box crop for center region
         Bitmap targetBmp = bmp;
         if (isSettingEnabled(SET_FOCUS_BOX_OCR, true) && bmp.getWidth() > 200 && bmp.getHeight() > 200) {
             int cw = (int) (bmp.getWidth() * 0.8);
@@ -603,7 +763,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ==================== BATCH & AUTO-CHECK ====================
+    // ==================== BATCH SHARE ====================
 
     private void showBatchScanDialog() {
         EditText etBatch = new EditText(this);
@@ -644,23 +804,6 @@ public class MainActivity extends Activity {
         String nextId = batchQueue.remove(0);
         etPatientId.setText(nextId);
         beginBackgroundExtraction(nextId);
-    }
-
-    private void startOrStopAutoCheck() {
-        if (autoCheckRunnable != null) handler.removeCallbacks(autoCheckRunnable);
-        if (!isSettingEnabled(SET_AUTO_CHECK_NEW, false)) { isAutoCheckRunning = false; return; }
-        isAutoCheckRunning = true;
-        autoCheckRunnable = new Runnable() {
-            @Override public void run() {
-                if (!isSettingEnabled(SET_AUTO_CHECK_NEW, false)) { isAutoCheckRunning = false; return; }
-                pingPacsServer();
-                if (isSettingEnabled(SET_AUTO_SHARE_NEW, false) && !batchQueue.isEmpty() && !isExtracting) {
-                    runNextInBatch();
-                }
-                handler.postDelayed(this, 180000);
-            }
-        };
-        handler.postDelayed(autoCheckRunnable, 15000);
     }
 
     // ==================== TRANSLITERATION ====================
@@ -830,7 +973,7 @@ public class MainActivity extends Activity {
         box.addView(tvHead);
 
         TextView tvSub = new TextView(this);
-        tvSub.setText("تحكم كامل في المتصفح، الفلاتر، الكاميرا، والأتمتة");
+        tvSub.setText("تحكم كامل في المتصفح، الفلاتر، الكاميرا، ومراقب الحالات");
         tvSub.setTextColor(Color.parseColor("#64748B")); tvSub.setTextSize(11f);
         tvSub.setPadding(0, 0, 0, dp(10));
         box.addView(tvSub);
@@ -844,7 +987,7 @@ public class MainActivity extends Activity {
             if (viewerModalityBar != null) viewerModalityBar.setVisibility(c ? View.VISIBLE : View.GONE);
         });
         box.addView(mbRow);
-        LinearLayout acRow = makeSettingSwitch("فحص الحالات الجديدة تلقائياً", "يراقب السيرفر كل 3 دقائق", SET_AUTO_CHECK_NEW, false);
+        LinearLayout acRow = makeSettingSwitch("فحص الحالات الجديدة تلقائياً", "يراقب قائمة اليوم كل 3 دقائق", SET_AUTO_CHECK_NEW, false);
         ((Switch) acRow.getChildAt(1)).setOnCheckedChangeListener((bv, c) -> {
             prefs.edit().putBoolean(SET_AUTO_CHECK_NEW, c).apply();
             startOrStopAutoCheck();
@@ -881,7 +1024,7 @@ public class MainActivity extends Activity {
         box.addView(spRow);
         box.addView(makeSettingSwitch("وضع التوفير (Lite Mode)", "يوقف صور WebView لتسريع التحميل", SET_LITE_MODE, false));
         box.addView(makeSettingSwitch("إبقاء الشاشة مضاءة (Viewer)", "عدم إغلاق الشاشة أثناء عرض الأشعة", SET_KEEP_SCREEN_ON, true));
-        LinearLayout thumbRow = makeSettingSwitch("شريط أزرار سفلي (يد واحدة)", "لصق / كاميرا / معرض / Share أسفل الشاشة", SET_THUMB_BAR, true);
+        LinearLayout thumbRow = makeSettingSwitch("شريط أزرار سفلي (يد واحدة)", "لصق / كاميرا / مجمّع / Share أسفل الشاشة", SET_THUMB_BAR, true);
         ((Switch) thumbRow.getChildAt(1)).setOnCheckedChangeListener((bv, c) -> {
             prefs.edit().putBoolean(SET_THUMB_BAR, c).apply();
             if (bottomThumbBar != null) bottomThumbBar.setVisibility(c ? View.VISIBLE : View.GONE);
@@ -2628,6 +2771,7 @@ public class MainActivity extends Activity {
         if (internalWebView1 != null) internalWebView1.destroy();
         if (internalWebView2 != null) internalWebView2.destroy();
         if (bgWebView != null) bgWebView.destroy();
+        if (monitorWebView != null) monitorWebView.destroy();
         super.onDestroy();
     }
 
