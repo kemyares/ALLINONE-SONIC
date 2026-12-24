@@ -7,4 +7,7 @@
     <string name="sc_paste_share_long">لصق واستخراج رابط Share</string>
     <string name="sc_today_short">فحوصات اليوم</string>
     <string name="sc_today_long">عرض فحوصات اليوم</string>
+    <string name="widget_search_label">SONIC • شريط بحث زجاجي</string>
+    <string name="widget_actions_label">SONIC • لوحة تحكم سريعة</string>
+    <string name="widget_last_case_label">SONIC • آخر حالة جاهزة</string>
 </resources>

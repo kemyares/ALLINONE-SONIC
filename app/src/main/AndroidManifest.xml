@@ -102,16 +102,43 @@
             android:name=".ReminderReceiver"
             android:exported="false" />
 
-        <!-- ويدجت الشاشة الرئيسية -->
+        <!-- ويدجت الشاشة الرئيسية: شريط البحث الزجاجي -->
         <receiver
             android:name=".SonicWidgetProvider"
-            android:exported="true">
+            android:exported="true"
+            android:label="@string/widget_search_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/sonic_widget_info" />
+        </receiver>
+
+        <!-- ويدجت لوحة التحكم السريعة الزجاجية -->
+        <receiver
+            android:name=".SonicActionsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_actions_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sonic_actions_widget_info" />
+        </receiver>
+
+        <!-- ويدجت آخر حالة جاهزة -->
+        <receiver
+            android:name=".SonicLastCaseWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_last_case_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sonic_last_case_widget_info" />
         </receiver>
 
     </application>

@@ -164,11 +164,23 @@ public class MainActivity extends Activity {
     private float d;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
-    // Theme Palette
-    private String colBg = "#0B1120";
-    private String colCard = "#111827";
-    private String colBorder = "#1E293B";
+    // Theme Palette (5 Glassmorphic Themes incl. True AMOLED)
+    private String colBg = "#05070D";
+    private String colCard = "#1CFFFFFF";
+    private String colCardTop = "#30FFFFFF";
+    private String colCardBot = "#12FFFFFF";
+    private String colSurface = "#22FFFFFF";
+    private String colBorder = "#2EFFFFFF";
     private String colAccent = "#38BDF8";
+    private String colAccentSoft = "#2838BDF8";
+    private String colDialogBg = "#E80A0E18";
+    private String colOrb1 = "#5506B6D4";
+    private String colOrb2 = "#4D7C3AED";
+    private String colOrb3 = "#3A10B981";
+    private String colGradStart = "#0B1633";
+    private String colGradEnd = "#13112E";
+    private boolean isAmoledTheme = false;
+    private String activeThemeMode = "glass";
 
     private boolean useInternalBrowser = true;
     private TextView btnModeInternal;
@@ -330,15 +342,122 @@ public class MainActivity extends Activity {
     private String getBaseList() { return getPacHost() + "#/list"; }
     private String getBaseViewer() { return getPacHost() + "#/viewer"; }
 
+    private static final String[] THEME_KEYS = {"glass", "amoled", "ocean", "aurora", "slate"};
+    private static final String[] THEME_NAMES = {
+            "زجاجي ليلي (iOS Glass)",
+            "أسود كامل (AMOLED)",
+            "محيط زجاجي (Ocean)",
+            "أرورا بنفسجي (Aurora)",
+            "تيتانيوم طبي (Slate)"
+    };
+    private static final String[] THEME_SWATCHES = {"#38BDF8", "#000000", "#2DD4BF", "#A78BFA", "#CBD5E1"};
+
     private void loadThemePalette() {
         String mode = prefs.getString(SET_THEME_MODE, "glass");
+        if ("navy".equals(mode)) mode = "glass"; // backwards-compat with legacy value
+        activeThemeMode = mode;
+        isAmoledTheme = "amoled".equals(mode);
+
         if ("amoled".equals(mode)) {
-            colBg = "#000000"; colCard = "#1AFFFFFF"; colBorder = "#24FFFFFF"; colAccent = "#E2E8F0";
+            colBg = "#000000";
+            colGradStart = "#000000";
+            colGradEnd = "#000000";
+            colCard = "#14FFFFFF";
+            colCardTop = "#1EFFFFFF";
+            colCardBot = "#0DFFFFFF";
+            colSurface = "#1CFFFFFF";
+            colBorder = "#2BFFFFFF";
+            colAccent = "#E2E8F0";
+            colAccentSoft = "#26FFFFFF";
+            colDialogBg = "#F2060608";
+            colOrb1 = "#00000000";
+            colOrb2 = "#00000000";
+            colOrb3 = "#00000000";
+        } else if ("ocean".equals(mode)) {
+            colBg = "#030B14";
+            colGradStart = "#041A2C";
+            colGradEnd = "#03121E";
+            colCard = "#1AFFFFFF";
+            colCardTop = "#2AFFFFFF";
+            colCardBot = "#10FFFFFF";
+            colSurface = "#20FFFFFF";
+            colBorder = "#2B5EEAD4";
+            colAccent = "#2DD4BF";
+            colAccentSoft = "#282DD4BF";
+            colDialogBg = "#EC061320";
+            colOrb1 = "#4A0EA5E9";
+            colOrb2 = "#4A14B8A6";
+            colOrb3 = "#3306B6D4";
+        } else if ("aurora".equals(mode)) {
+            colBg = "#080512";
+            colGradStart = "#160A2E";
+            colGradEnd = "#0D0920";
+            colCard = "#1CFFFFFF";
+            colCardTop = "#2EFFFFFF";
+            colCardBot = "#12FFFFFF";
+            colSurface = "#22FFFFFF";
+            colBorder = "#33A78BFA";
+            colAccent = "#A78BFA";
+            colAccentSoft = "#28A78BFA";
+            colDialogBg = "#EC0D081A";
+            colOrb1 = "#557C3AED";
+            colOrb2 = "#44EC4899";
+            colOrb3 = "#3A3B82F6";
         } else if ("slate".equals(mode)) {
-            colBg = "#08090C"; colCard = "#1EFFFFFF"; colBorder = "#28FFFFFF"; colAccent = "#CBD5E1";
+            colBg = "#0A0C10";
+            colGradStart = "#141820";
+            colGradEnd = "#0C0E13";
+            colCard = "#1DFFFFFF";
+            colCardTop = "#2EFFFFFF";
+            colCardBot = "#12FFFFFF";
+            colSurface = "#24FFFFFF";
+            colBorder = "#2EFFFFFF";
+            colAccent = "#CBD5E1";
+            colAccentSoft = "#26CBD5E1";
+            colDialogBg = "#EE101319";
+            colOrb1 = "#2E94A3B8";
+            colOrb2 = "#2664748B";
+            colOrb3 = "#1E475569";
         } else {
-            colBg = "#050507"; colCard = "#1CFFFFFF"; colBorder = "#28FFFFFF"; colAccent = "#38BDF8";
+            activeThemeMode = "glass";
+            colBg = "#05070D";
+            colGradStart = "#0B1633";
+            colGradEnd = "#13112E";
+            colCard = "#1CFFFFFF";
+            colCardTop = "#30FFFFFF";
+            colCardBot = "#12FFFFFF";
+            colSurface = "#22FFFFFF";
+            colBorder = "#2EFFFFFF";
+            colAccent = "#38BDF8";
+            colAccentSoft = "#2838BDF8";
+            colDialogBg = "#EB0A0F1B";
+            colOrb1 = "#5506B6D4";
+            colOrb2 = "#4D7C3AED";
+            colOrb3 = "#3A10B981";
         }
+    }
+
+    private void applySystemBarTheme() {
+        try {
+            if (Build.VERSION.SDK_INT >= 21) {
+                int barColor = Color.parseColor(isAmoledTheme ? "#000000" : colBg);
+                getWindow().setStatusBarColor(barColor);
+                getWindow().setNavigationBarColor(barColor);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private String getActiveThemeLabel() {
+        for (int i = 0; i < THEME_KEYS.length; i++) {
+            if (THEME_KEYS[i].equals(activeThemeMode)) return THEME_NAMES[i];
+        }
+        return THEME_NAMES[0];
+    }
+
+    private void applyThemeAndRestart(String themeKey) {
+        prefs.edit().putString(SET_THEME_MODE, themeKey).apply();
+        SonicWidgetProvider.refreshAllWidgets(this);
+        recreate();
     }
 
     private WebView getActiveInternalWebView() {
@@ -362,6 +481,7 @@ public class MainActivity extends Activity {
         useInternalBrowser = prefs.getBoolean(KEY_USE_INTERNAL, true);
         d = getResources().getDisplayMetrics().density;
         loadThemePalette();
+        applySystemBarTheme();
 
         buildProUI();
         setupInternalBrowserOverlay();
@@ -718,6 +838,36 @@ public class MainActivity extends Activity {
 
     private void handleIncomingIntent(Intent intent) {
         if (intent == null) return;
+        String widgetAction = intent.getStringExtra("widget_action");
+        if (widgetAction != null && !widgetAction.isEmpty()) {
+            intent.removeExtra("widget_action");
+            if ("focus_search".equals(widgetAction)) {
+                switchTab(true);
+                if (etPatientId != null) { etPatientId.requestFocus(); }
+            } else if ("open_today".equals(widgetAction)) {
+                launchUrl(getBaseList() + "?studydate=today", "فحوصات اليوم", "List", "", "", "", "");
+            } else if ("open_ct".equals(widgetAction)) {
+                launchUrl(getBaseList() + "?studydate=today&modality=ct", "فحوصات CT اليوم", "List", "", "", "", "");
+            } else if ("open_mr".equals(widgetAction)) {
+                launchUrl(getBaseList() + "?studydate=today&modality=mr", "فحوصات MR اليوم", "List", "", "", "", "");
+            } else if ("open_cr".equals(widgetAction)) {
+                launchUrl(getBaseList() + "?studydate=today&modality=cr", "فحوصات CR اليوم", "List", "", "", "", "");
+            } else if ("paste_viewer".equals(widgetAction)) {
+                switchTab(true); pasteFromClipboard(true); handler.postDelayed(this::openViewer, 250);
+            } else if ("paste_share".equals(widgetAction)) {
+                switchTab(true); pasteFromClipboard(true); handler.postDelayed(this::startBackgroundExtraction, 250);
+            } else if ("camera_ocr".equals(widgetAction)) {
+                switchTab(true); handler.postDelayed(this::launchCameraOcr, 200);
+            } else if ("open_history".equals(widgetAction)) {
+                switchTab(false);
+            } else if ("open_last".equals(widgetAction)) {
+                String u = prefs.getString(KEY_LAST_OPENED_URL, "");
+                String t = prefs.getString(KEY_LAST_OPENED_TITLE, "آخر فحص");
+                if (!u.isEmpty()) launchUrl(u, t, "Viewer", "", "", "", "");
+                else switchTab(true);
+            }
+            return;
+        }
         String action = intent.getAction();
         String type = intent.getType();
 
@@ -869,7 +1019,13 @@ public class MainActivity extends Activity {
 
     private void showReminderDialog() {
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        box.setPadding(dp(18), dp(14), dp(18), dp(10));
+        box.setBackground(roundedBg(Color.parseColor(colDialogBg), 22, Color.parseColor(colBorder), 1));
+        box.setPadding(dp(18), dp(16), dp(18), dp(14));
+
+        TextView tvTitle = new TextView(this); tvTitle.setText("مؤقت وتذكير سريع");
+        tvTitle.setTextColor(Color.parseColor("#F8FAFC")); tvTitle.setTextSize(15.5f); tvTitle.setTypeface(null, Typeface.BOLD);
+        tvTitle.setPadding(0, 0, 0, dp(10)); box.addView(tvTitle);
+
         EditText etNote = makeInput("السبب (مثلاً: متابعة صبغة / رفع PACS)", InputType.TYPE_CLASS_TEXT);
         etNote.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
         box.addView(etNote);
@@ -878,18 +1034,23 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         rLp.topMargin = dp(10); row.setLayoutParams(rLp);
-        AlertDialog dlg = new AlertDialog.Builder(this).setTitle("مؤقت وتذكير سريع").setView(box).setNegativeButton("إلغاء", null).create();
+        AlertDialog dlg = new AlertDialog.Builder(this).setView(box).create();
         for (int i = 0; i < mins.length; i++) {
             final int m = mins[i];
-            Button b = new Button(this); b.setText(labels[i]); b.setAllCaps(false); b.setTextColor(Color.WHITE); b.setTextSize(11f);
-            b.setBackground(roundedBg(Color.parseColor("#2563EB"), 8, 0, 0));
+            Button b = new Button(this); b.setText(labels[i]); b.setAllCaps(false); b.setTextColor(Color.WHITE); b.setTextSize(11f); b.setTypeface(null, Typeface.BOLD);
+            b.setBackground(roundedBg(Color.parseColor(colAccentSoft), 10, Color.parseColor(colAccent), 1));
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, dp(38), 1f);
-            if (i > 0) blp.setMarginStart(dp(4));
+            if (i > 0) blp.setMarginStart(dp(5));
             b.setLayoutParams(blp);
-            b.setOnClickListener(v -> { scheduleReminder(m, etNote.getText().toString().trim()); dlg.dismiss(); });
+            b.setOnClickListener(v -> { vibrateShort(v); scheduleReminder(m, etNote.getText().toString().trim()); dlg.dismiss(); });
             row.addView(b);
         }
-        box.addView(row); dlg.show();
+        box.addView(row);
+        Button btnCancel = makeSmallActionBtn("إغلاق", colSurface, dlg::dismiss);
+        box.addView(btnCancel);
+        attachSpringToButtons(box);
+        dlg.show();
+        styleGlassDialog(dlg);
     }
 
     private void scheduleReminder(int minutes, String note) {
@@ -953,32 +1114,260 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ==================== GLASS DIALOG & MENU HELPERS ====================
+
+    private void styleGlassDialog(AlertDialog dlg) {
+        if (dlg == null || dlg.getWindow() == null) return;
+        dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        WindowManager.LayoutParams lp = dlg.getWindow().getAttributes();
+        if (lp != null) {
+            lp.dimAmount = isAmoledTheme ? 0.72f : 0.58f;
+            dlg.getWindow().setAttributes(lp);
+            dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+    }
+
+    private void showGlassMenuDialog(String title, String subtitle, String[] items, IntCallback onSelect) {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        outer.setBackground(roundedBg(Color.parseColor(colDialogBg), 22, Color.parseColor(colBorder), 1));
+        outer.setPadding(dp(14), dp(16), dp(14), dp(12));
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(title);
+        tvTitle.setTextColor(Color.parseColor(colAccent));
+        tvTitle.setTextSize(15.5f);
+        tvTitle.setTypeface(null, Typeface.BOLD);
+        tvTitle.setPadding(dp(4), 0, dp(4), dp(subtitle != null && !subtitle.isEmpty() ? 2 : 10));
+        outer.addView(tvTitle);
+
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView tvSub = new TextView(this);
+            tvSub.setText(subtitle);
+            tvSub.setTextColor(Color.parseColor("#94A3B8"));
+            tvSub.setTextSize(11f);
+            tvSub.setPadding(dp(4), 0, dp(4), dp(10));
+            outer.addView(tvSub);
+        }
+
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+
+        AlertDialog dlg = new AlertDialog.Builder(this).setView(outer).create();
+
+        for (int i = 0; i < items.length; i++) {
+            final int idx = i;
+            TextView row = new TextView(this);
+            row.setText(items[i]);
+            row.setTextColor(Color.parseColor("#F1F5F9"));
+            row.setTextSize(13f);
+            row.setPadding(dp(14), dp(11), dp(14), dp(11));
+            row.setBackground(roundedBg(Color.parseColor(colCard), 12, Color.parseColor(colBorder), 1));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rlp.bottomMargin = dp(6);
+            row.setLayoutParams(rlp);
+            row.setClickable(true);
+            row.setOnClickListener(v -> {
+                vibrateShort(v);
+                dlg.dismiss();
+                onSelect.onChanged(idx);
+            });
+            list.addView(row);
+        }
+
+        sv.addView(list);
+        LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        outer.addView(sv, svLp);
+
+        Button btnClose = makeSmallActionBtn("إغلاق", colSurface, dlg::dismiss);
+        outer.addView(btnClose);
+
+        attachSpringToButtons(outer);
+        dlg.show();
+        styleGlassDialog(dlg);
+    }
+
+    private void showThemePickerDialog() {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        outer.setBackground(roundedBg(Color.parseColor(colDialogBg), 22, Color.parseColor(colBorder), 1));
+        outer.setPadding(dp(16), dp(16), dp(16), dp(14));
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText("اختر ثيم التطبيق والويدجت");
+        tvTitle.setTextColor(Color.parseColor(colAccent));
+        tvTitle.setTextSize(15.5f);
+        tvTitle.setTypeface(null, Typeface.BOLD);
+        tvTitle.setPadding(dp(2), 0, dp(2), dp(4));
+        outer.addView(tvTitle);
+
+        TextView tvSub = new TextView(this);
+        tvSub.setText("يتطبق فوراً على التطبيق والمتصفح والقوائم والويدجت");
+        tvSub.setTextColor(Color.parseColor("#94A3B8"));
+        tvSub.setTextSize(11f);
+        tvSub.setPadding(dp(2), 0, dp(2), dp(12));
+        outer.addView(tvSub);
+
+        AlertDialog dlg = new AlertDialog.Builder(this).setView(outer).create();
+
+        for (int i = 0; i < THEME_KEYS.length; i++) {
+            final String key = THEME_KEYS[i];
+            final boolean isCurrent = key.equals(activeThemeMode);
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(11), dp(12), dp(11));
+            row.setBackground(roundedBg(
+                    Color.parseColor(isCurrent ? colAccentSoft : colCard),
+                    14,
+                    Color.parseColor(isCurrent ? colAccent : colBorder),
+                    isCurrent ? 2 : 1));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rlp.bottomMargin = dp(8);
+            row.setLayoutParams(rlp);
+            row.setClickable(true);
+
+            View swatch = new View(this);
+            swatch.setBackground(roundedBg(Color.parseColor(THEME_SWATCHES[i]), 12, Color.parseColor("#66FFFFFF"), 1));
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(22), dp(22));
+            slp.setMarginEnd(dp(10));
+            swatch.setLayoutParams(slp);
+
+            TextView name = new TextView(this);
+            name.setText(THEME_NAMES[i]);
+            name.setTextColor(Color.parseColor("#F8FAFC"));
+            name.setTextSize(13f);
+            name.setTypeface(null, isCurrent ? Typeface.BOLD : Typeface.NORMAL);
+            name.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView badge = new TextView(this);
+            badge.setText(isCurrent ? "نشط ✓" : "تطبيق");
+            badge.setTextColor(Color.parseColor(isCurrent ? colAccent : "#94A3B8"));
+            badge.setTextSize(11f);
+            badge.setTypeface(null, Typeface.BOLD);
+
+            row.addView(swatch);
+            row.addView(name);
+            row.addView(badge);
+            row.setOnClickListener(v -> {
+                vibrateShort(v);
+                dlg.dismiss();
+                if (!key.equals(activeThemeMode)) applyThemeAndRestart(key);
+            });
+            outer.addView(row);
+        }
+
+        outer.addView(makeSmallActionBtn("إغلاق", colSurface, dlg::dismiss));
+        attachSpringToButtons(outer);
+        dlg.show();
+        styleGlassDialog(dlg);
+    }
+
     // ==================== SETTINGS DIALOG ====================
 
     private boolean isSettingEnabled(String key, boolean def) { return prefs.getBoolean(key, def); }
 
     private void showSettingsDialog() {
-        ScrollView sv = new ScrollView(this);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        box.setBackgroundColor(Color.parseColor(colBg));
-        box.setPadding(dp(14), dp(14), dp(14), dp(16));
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        container.setBackground(roundedBg(Color.parseColor(colDialogBg), 24, Color.parseColor(colBorder), 1));
+        container.setPadding(dp(14), dp(16), dp(14), dp(12));
 
+        // Header
+        LinearLayout headRow = new LinearLayout(this);
+        headRow.setOrientation(LinearLayout.HORIZONTAL);
+        headRow.setGravity(Gravity.CENTER_VERTICAL);
+        headRow.setPadding(dp(2), 0, dp(2), dp(4));
         TextView tvHead = new TextView(this);
-        tvHead.setText("إعدادات SONIC KEM v" + getAppVersionName());
-        tvHead.setTextColor(Color.parseColor(colAccent));
+        tvHead.setText("إعدادات SONIC KEM");
+        tvHead.setTextColor(Color.parseColor("#F8FAFC"));
         tvHead.setTextSize(17f); tvHead.setTypeface(null, Typeface.BOLD);
-        tvHead.setPadding(0, 0, 0, dp(4));
-        box.addView(tvHead);
+        tvHead.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView tvVerBadge = new TextView(this);
+        tvVerBadge.setText("v" + getAppVersionName());
+        tvVerBadge.setTextColor(Color.parseColor(colAccent));
+        tvVerBadge.setTextSize(10.5f); tvVerBadge.setTypeface(null, Typeface.BOLD);
+        tvVerBadge.setBackground(roundedBg(Color.parseColor(colAccentSoft), 10, Color.parseColor(colAccent), 1));
+        tvVerBadge.setPadding(dp(8), dp(3), dp(8), dp(3));
+        headRow.addView(tvHead); headRow.addView(tvVerBadge);
+        container.addView(headRow);
 
         TextView tvSub = new TextView(this);
-        tvSub.setText("تحكم كامل في المتصفح، الفلاتر، الكاميرا، ومراقب الحالات");
-        tvSub.setTextColor(Color.parseColor("#64748B")); tvSub.setTextSize(11f);
-        tvSub.setPadding(0, 0, 0, dp(10));
-        box.addView(tvSub);
+        tvSub.setText("تحكم كامل في الثيمات، المتصفح الداخلي، الفلاتر، والويدجت");
+        tvSub.setTextColor(Color.parseColor("#94A3B8")); tvSub.setTextSize(11f);
+        tvSub.setPadding(dp(2), 0, dp(2), dp(10));
+        container.addView(tvSub);
 
-        box.addView(makeSectionTitle("الميزات المتقدمة v4.6"));
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        AlertDialog dlg = new AlertDialog.Builder(this).setView(container).create();
+
+        // Inline visual Theme selector bar
+        box.addView(makeSectionTitle("المظهر والثيمات (5 ثيمات زجاجية)"));
+        HorizontalScrollView themeHsv = new HorizontalScrollView(this);
+        themeHsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout themeStrip = new LinearLayout(this);
+        themeStrip.setOrientation(LinearLayout.HORIZONTAL);
+        themeStrip.setPadding(0, dp(2), 0, dp(6));
+        String[] shortNames = {"زجاجي", "AMOLED", "محيط", "أرورا", "تيتانيوم"};
+        for (int i = 0; i < THEME_KEYS.length; i++) {
+            final String key = THEME_KEYS[i];
+            final boolean isCur = key.equals(activeThemeMode);
+            LinearLayout chip = new LinearLayout(this);
+            chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setPadding(dp(10), dp(8), dp(10), dp(8));
+            chip.setBackground(roundedBg(
+                    Color.parseColor(isCur ? colAccentSoft : colCard),
+                    12,
+                    Color.parseColor(isCur ? colAccent : colBorder),
+                    isCur ? 2 : 1));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            clp.setMarginEnd(dp(6));
+            chip.setLayoutParams(clp);
+            chip.setClickable(true);
+            View dot = new View(this);
+            dot.setBackground(roundedBg(Color.parseColor(THEME_SWATCHES[i]), 8, Color.parseColor("#66FFFFFF"), 1));
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(12), dp(12));
+            dlp.setMarginEnd(dp(6));
+            dot.setLayoutParams(dlp);
+            TextView lbl = new TextView(this);
+            lbl.setText(shortNames[i]);
+            lbl.setTextColor(Color.parseColor(isCur ? "#FFFFFF" : "#CBD5E1"));
+            lbl.setTextSize(11.5f); lbl.setTypeface(null, Typeface.BOLD);
+            chip.addView(dot); chip.addView(lbl);
+            chip.setOnClickListener(v -> {
+                vibrateShort(v);
+                if (!key.equals(activeThemeMode)) { dlg.dismiss(); applyThemeAndRestart(key); }
+            });
+            themeStrip.addView(chip);
+        }
+        themeHsv.addView(themeStrip);
+        box.addView(themeHsv);
+
+        box.addView(makeSmallActionBtn("معاينة واختيار الثيم: " + getActiveThemeLabel(), colSurface, () -> {
+            dlg.dismiss();
+            showThemePickerDialog();
+        }));
+        box.addView(makeSmallActionBtn("تحديث الويدجت الزجاجية على الشاشة الرئيسية", colAccentSoft, () -> {
+            SonicWidgetProvider.refreshAllWidgets(this);
+            Toast.makeText(this, "تم تحديث جميع الويدجت بالثيم الحالي", Toast.LENGTH_SHORT).show();
+        }));
+
+        box.addView(makeSectionTitle("الميزات المتقدمة"));
         box.addView(makeSettingSwitch("لقطة شاشة + شريط بيانات المريض", "يضيف الاسم والـ ID والتاريخ تحت الصورة", SET_ANNOTATED_SNAP, true));
         box.addView(makeSettingSwitch("Focus Box في الكاميرا (OCR)", "يركّز على كود المريض بالمنتصف فقط", SET_FOCUS_BOX_OCR, true));
         LinearLayout mbRow = makeSettingSwitch("شريط الموداليتي داخل المتصفح", "أزرار CT / MR / CR / DX لنفس المريض", SET_MODALITY_BAR, true);
@@ -994,7 +1383,7 @@ public class MainActivity extends Activity {
         });
         box.addView(acRow);
         box.addView(makeSettingSwitch("إنشاء رابط Share تلقائياً للجديد", "يحفظ رابط كل حالة جديدة في السجل", SET_AUTO_SHARE_NEW, false));
-        box.addView(makeSmallActionBtn("استخراج مجمّع لعدة أكواد (Batch Share)", "#4338CA", this::showBatchScanDialog));
+        box.addView(makeSmallActionBtn("استخراج مجمّع لعدة أكواد (Batch Share)", "#334338CA", this::showBatchScanDialog));
 
         box.addView(makeSectionTitle("الكاميرا والبحث الذكي"));
         box.addView(makeSettingSwitch("تصحيح أرقام OCR تلقائياً", "O←0 / l←1 / S←5 / B←8", SET_OCR_SMART_FIX, true));
@@ -1034,26 +1423,22 @@ public class MainActivity extends Activity {
         box.addView(makeSettingSwitch("الاهتزاز الخفيف (Haptic)", "عند الضغط على الأزرار", SET_HAPTIC, true));
 
         box.addView(makeSectionTitle("القوالب والسيرفر والبيانات"));
-        box.addView(makeSmallActionBtn("قالب واتساب: " + getTemplateLabel(), "#1E293B", () -> {
+        box.addView(makeSmallActionBtn("قالب واتساب: " + getTemplateLabel(), colSurface, () -> {
             String[] names = {"قياسي (الاسم + الكود + الرابط)", "رسمي للطبيب", "مبسّط للمريض", "جاهز للاستلام / إعادة تصوير"};
             String[] vals = {"standard", "doctor", "patient", "ready"};
-            new AlertDialog.Builder(this).setTitle("اختر قالب رسالة واتساب")
-                    .setItems(names, (d1, w) -> { prefs.edit().putString(SET_MSG_TEMPLATE, vals[w]).apply(); Toast.makeText(this, "تم حفظ القالب", Toast.LENGTH_SHORT).show(); }).show();
+            showGlassMenuDialog("اختر قالب رسالة واتساب", "", names, w -> {
+                prefs.edit().putString(SET_MSG_TEMPLATE, vals[w]).apply();
+                Toast.makeText(this, "تم حفظ القالب", Toast.LENGTH_SHORT).show();
+            });
         }));
-        box.addView(makeSmallActionBtn("تغيير الثيم الداكن (أزرق / AMOLED / رمادي)", "#1E293B", () -> {
-            String[] names = {"أزرق ليلي (الافتراضي)", "أسود كامل (AMOLED)", "رمادي طبي (Slate)"};
-            String[] vals = {"navy", "amoled", "slate"};
-            new AlertDialog.Builder(this).setTitle("اختر الثيم")
-                    .setItems(names, (d1, w) -> { prefs.edit().putString(SET_THEME_MODE, vals[w]).apply(); recreate(); }).show();
-        }));
-        box.addView(makeSmallActionBtn("رابط السيرفر (خارجي / LAN محلي)", "#1E293B", () -> {
+        box.addView(makeSmallActionBtn("رابط السيرفر (خارجي / LAN محلي)", colSurface, () -> {
             EditText etUrl = makeInput(DEFAULT_PACS_HOST, InputType.TYPE_TEXT_VARIATION_URI);
             etUrl.setText(getPacHost());
             new AlertDialog.Builder(this).setTitle("رابط سيرفر SonicDICOM").setView(etUrl)
                     .setPositiveButton("حفظ", (d1, w) -> { prefs.edit().putString(SET_SERVER_URL, etUrl.getText().toString().trim()).apply(); pingPacsServer(); })
                     .setNeutralButton("الافتراضي", (d1, w) -> { prefs.edit().putString(SET_SERVER_URL, DEFAULT_PACS_HOST).apply(); pingPacsServer(); }).show();
         }));
-        box.addView(makeSmallActionBtn("مسح كاش المتصفح الداخلي فقط", "#7C2D12", () -> {
+        box.addView(makeSmallActionBtn("مسح كاش المتصفح الداخلي فقط", "#447C2D12", () -> {
             if (internalWebView1 != null) internalWebView1.clearCache(true);
             if (internalWebView2 != null) internalWebView2.clearCache(true);
             Toast.makeText(this, "تم تنظيف الكاش بنجاح", Toast.LENGTH_SHORT).show();
@@ -1062,28 +1447,39 @@ public class MainActivity extends Activity {
         LinearLayout bkRow = new LinearLayout(this); bkRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams bkLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         bkLp.topMargin = dp(6); bkRow.setLayoutParams(bkLp);
-        Button bExp = makeQuickBtn("تصدير JSON", "#0F766E", this::exportHistoryBackup);
-        Button bImp = makeQuickBtn("استيراد JSON", "#0369A1", this::importHistoryBackup);
+        Button bExp = makeQuickBtn("تصدير JSON", "#330F766E", this::exportHistoryBackup);
+        Button bImp = makeQuickBtn("استيراد JSON", "#330369A1", this::importHistoryBackup);
         ((LinearLayout.LayoutParams) bImp.getLayoutParams()).setMarginStart(dp(6));
         bkRow.addView(bExp); bkRow.addView(bImp); box.addView(bkRow);
 
-        AlertDialog dlg = new AlertDialog.Builder(this).setView(sv).setPositiveButton("إغلاق", null).create();
-        box.addView(makeSmallActionBtn("فتح شاشة الخلفية (تسجيل الدخول اليدوي)", "#334155", () -> { dlg.dismiss(); showBackgroundOverlay(); }));
-        sv.addView(box); dlg.show();
+        box.addView(makeSmallActionBtn("فتح شاشة الخلفية (تسجيل الدخول اليدوي)", colSurface, () -> { dlg.dismiss(); showBackgroundOverlay(); }));
+
+        sv.addView(box);
+        LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        container.addView(sv, svLp);
+
+        Button btnCloseDlg = makeSmallActionBtn("إغلاق", colAccentSoft, dlg::dismiss);
+        container.addView(btnCloseDlg);
+
+        attachSpringToButtons(container);
+        dlg.show();
+        styleGlassDialog(dlg);
     }
 
     private TextView makeSectionTitle(String txt) {
         TextView tv = new TextView(this);
-        tv.setText(txt); tv.setTextColor(Color.parseColor("#94A3B8")); tv.setTextSize(11.5f); tv.setTypeface(null, Typeface.BOLD);
-        tv.setPadding(0, dp(10), 0, dp(4));
+        tv.setText(txt); tv.setTextColor(Color.parseColor(colAccent)); tv.setTextSize(11.5f); tv.setTypeface(null, Typeface.BOLD);
+        tv.setPadding(dp(2), dp(12), dp(2), dp(5));
         return tv;
     }
 
     private Button makeSmallActionBtn(String text, String hex, Runnable r) {
         Button b = new Button(this); b.setText(text); b.setAllCaps(false); b.setTextColor(Color.WHITE); b.setTextSize(12f); b.setTypeface(null, Typeface.BOLD);
-        b.setBackground(roundedBg(Color.parseColor(hex), 10, Color.parseColor(colBorder), 1));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
-        lp.topMargin = dp(6); b.setLayoutParams(lp); b.setOnClickListener(v -> r.run()); return b;
+        b.setBackground(roundedBg(Color.parseColor(hex), 12, Color.parseColor(colBorder), 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
+        lp.topMargin = dp(6); b.setLayoutParams(lp);
+        b.setOnClickListener(v -> { vibrateShort(v); r.run(); });
+        return b;
     }
 
     private String getTemplateLabel() {
@@ -1096,14 +1492,14 @@ public class MainActivity extends Activity {
 
     private LinearLayout makeSettingSwitch(String title, String subtitle, String prefKey, boolean defVal) {
         LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(roundedBg(Color.parseColor(colCard), 10, Color.parseColor(colBorder), 1));
-        row.setPadding(dp(10), dp(8), dp(10), dp(8));
+        row.setBackground(roundedBg(Color.parseColor(colCard), 12, Color.parseColor(colBorder), 1));
+        row.setPadding(dp(12), dp(9), dp(12), dp(9));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(5); row.setLayoutParams(lp);
+        lp.bottomMargin = dp(6); row.setLayoutParams(lp);
         LinearLayout txtCol = new LinearLayout(this); txtCol.setOrientation(LinearLayout.VERTICAL);
         txtCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView tvT = new TextView(this); tvT.setText(title); tvT.setTextColor(Color.parseColor("#F8FAFC")); tvT.setTextSize(12f); tvT.setTypeface(null, Typeface.BOLD);
-        TextView tvS = new TextView(this); tvS.setText(subtitle); tvS.setTextColor(Color.parseColor("#64748B")); tvS.setTextSize(10f);
+        TextView tvS = new TextView(this); tvS.setText(subtitle); tvS.setTextColor(Color.parseColor("#94A3B8")); tvS.setTextSize(10f);
         txtCol.addView(tvT); txtCol.addView(tvS);
         Switch sw = new Switch(this); sw.setChecked(isSettingEnabled(prefKey, defVal));
         sw.setOnCheckedChangeListener((bv, isChecked) -> prefs.edit().putBoolean(prefKey, isChecked).apply());
@@ -1269,7 +1665,7 @@ public class MainActivity extends Activity {
         if (color == Color.parseColor(colCard)) {
             gd = new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{Color.parseColor("#33FFFFFF"), Color.parseColor("#14FFFFFF")}
+                    new int[]{Color.parseColor(colCardTop), Color.parseColor(colCardBot)}
             );
         } else {
             gd = new GradientDrawable();
@@ -1286,40 +1682,43 @@ public class MainActivity extends Activity {
     }
 
     private android.graphics.drawable.Drawable glassBackdrop() {
+        if (isAmoledTheme) {
+            return new android.graphics.drawable.ColorDrawable(Color.BLACK);
+        }
         GradientDrawable base = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{
-                        Color.parseColor("#0B1633"),
+                        Color.parseColor(colGradStart),
                         Color.parseColor(colBg),
-                        Color.parseColor("#13112E")
+                        Color.parseColor(colGradEnd)
                 }
         );
-        GradientDrawable orbCyan = new GradientDrawable();
-        orbCyan.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        orbCyan.setGradientRadius(dp(260));
-        orbCyan.setGradientCenter(0.85f, 0.12f);
-        orbCyan.setColors(new int[]{Color.parseColor("#5506B6D4"), Color.TRANSPARENT});
+        GradientDrawable orb1 = new GradientDrawable();
+        orb1.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        orb1.setGradientRadius(dp(260));
+        orb1.setGradientCenter(0.85f, 0.12f);
+        orb1.setColors(new int[]{Color.parseColor(colOrb1), Color.TRANSPARENT});
 
-        GradientDrawable orbViolet = new GradientDrawable();
-        orbViolet.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        orbViolet.setGradientRadius(dp(280));
-        orbViolet.setGradientCenter(0.15f, 0.48f);
-        orbViolet.setColors(new int[]{Color.parseColor("#557C3AED"), Color.TRANSPARENT});
+        GradientDrawable orb2 = new GradientDrawable();
+        orb2.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        orb2.setGradientRadius(dp(280));
+        orb2.setGradientCenter(0.15f, 0.48f);
+        orb2.setColors(new int[]{Color.parseColor(colOrb2), Color.TRANSPARENT});
 
-        GradientDrawable orbBlue = new GradientDrawable();
-        orbBlue.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        orbBlue.setGradientRadius(dp(240));
-        orbBlue.setGradientCenter(0.75f, 0.85f);
-        orbBlue.setColors(new int[]{Color.parseColor("#4410B981"), Color.TRANSPARENT});
+        GradientDrawable orb3 = new GradientDrawable();
+        orb3.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        orb3.setGradientRadius(dp(240));
+        orb3.setGradientCenter(0.75f, 0.85f);
+        orb3.setColors(new int[]{Color.parseColor(colOrb3), Color.TRANSPARENT});
 
         return new android.graphics.drawable.LayerDrawable(
-                new android.graphics.drawable.Drawable[]{base, orbCyan, orbViolet, orbBlue}
+                new android.graphics.drawable.Drawable[]{base, orb1, orb2, orb3}
         );
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private void applySpringPress(View v) {
-        if (v == null) return;
+        if (v == null || v instanceof EditText || v instanceof Switch || v instanceof SeekBar) return;
         v.setOnTouchListener((view, event) -> {
             int action = event.getActionMasked();
             if (action == android.view.MotionEvent.ACTION_DOWN) {
@@ -1328,7 +1727,7 @@ public class MainActivity extends Activity {
                         .scaleX(0.94f)
                         .scaleY(0.94f)
                         .alpha(0.86f)
-                        .setDuration(85)
+                        .setDuration(75)
                         .setInterpolator(new android.view.animation.DecelerateInterpolator())
                         .start();
             } else if (action == android.view.MotionEvent.ACTION_UP
@@ -1338,8 +1737,8 @@ public class MainActivity extends Activity {
                         .scaleX(1f)
                         .scaleY(1f)
                         .alpha(1f)
-                        .setDuration(260)
-                        .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f))
+                        .setDuration(270)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator(2.0f))
                         .start();
             }
             return false;
@@ -1347,10 +1746,15 @@ public class MainActivity extends Activity {
     }
 
     private void attachSpringToButtons(View v) {
-        if (v == null) return;
+        if (v == null || v instanceof EditText || v instanceof Switch || v instanceof SeekBar || v instanceof WebView) return;
         if (v instanceof Button || v instanceof android.widget.ImageButton) {
             applySpringPress(v);
-        } else if (v instanceof android.view.ViewGroup) {
+            return;
+        }
+        if ((v instanceof TextView || v instanceof LinearLayout) && v.isClickable() && v.hasOnClickListeners()) {
+            applySpringPress(v);
+        }
+        if (v instanceof android.view.ViewGroup) {
             android.view.ViewGroup vg = (android.view.ViewGroup) v;
             for (int i = 0; i < vg.getChildCount(); i++) {
                 attachSpringToButtons(vg.getChildAt(i));
@@ -1485,6 +1889,8 @@ public class MainActivity extends Activity {
         ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setDatabaseEnabled(true);
         ws.setCacheMode(WebSettings.LOAD_DEFAULT); ws.setBuiltInZoomControls(true); ws.setDisplayZoomControls(false);
         ws.setUseWideViewPort(true); ws.setLoadWithOverviewMode(true); ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        ws.setSaveFormData(false); ws.setGeolocationEnabled(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) ws.setOffscreenPreRaster(true);
         ws.setLoadsImagesAutomatically(!isSettingEnabled(SET_LITE_MODE, false));
         wv.setDownloadListener((url, ua, cd, mime, len) -> downloadPdfOrFile(url, ua, cd, mime));
         wv.addJavascriptInterface(new FastJsBridge(), "AndroidFastBridge");
@@ -1504,7 +1910,7 @@ public class MainActivity extends Activity {
                         String js = EXTRACT_NAME_JS_TEMPLATE.replace("__FB_QUERY__", pendingFallbackQuery.replace("'", "")).replace("__FB_FIELD__", pendingFallbackField.replace("'", ""));
                         view.evaluateJavascript(js, null);
                     }
-                }, 900);
+                }, 500);
             }
         });
         return wv;
@@ -1514,21 +1920,23 @@ public class MainActivity extends Activity {
         viewerModalityBar = new LinearLayout(this);
         viewerModalityBar.setOrientation(LinearLayout.HORIZONTAL);
         viewerModalityBar.setGravity(Gravity.CENTER);
-        viewerModalityBar.setBackgroundColor(Color.parseColor(colBg));
-        viewerModalityBar.setPadding(dp(6), dp(3), dp(6), dp(3));
+        viewerModalityBar.setBackgroundColor(Color.parseColor(isAmoledTheme ? "#000000" : colBg));
+        viewerModalityBar.setPadding(dp(6), dp(4), dp(6), dp(4));
         viewerModalityBar.setVisibility(isSettingEnabled(SET_MODALITY_BAR, true) ? View.VISIBLE : View.GONE);
 
         String[] mods = {"الكل", "CT", "MR", "CR", "DX"};
         for (int i = 0; i < mods.length; i++) {
             final String m = mods[i];
             TextView tv = new TextView(this);
-            tv.setText(m); tv.setTextColor(Color.WHITE); tv.setTextSize(10.5f); tv.setTypeface(null, Typeface.BOLD);
+            tv.setText(m); tv.setTextColor(Color.parseColor("#F1F5F9")); tv.setTextSize(10.5f); tv.setTypeface(null, Typeface.BOLD);
             tv.setGravity(Gravity.CENTER);
-            tv.setBackground(roundedBg(Color.parseColor("#1E293B"), 6, Color.parseColor("#334155"), 1));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(26), 1f);
+            tv.setBackground(roundedBg(Color.parseColor(colCard), 8, Color.parseColor(colBorder), 1));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(28), 1f);
             if (i > 0) lp.setMarginStart(dp(4));
             tv.setLayoutParams(lp);
+            tv.setClickable(true);
             tv.setOnClickListener(v -> {
+                vibrateShort(v);
                 if (currentWebId.isEmpty()) { Toast.makeText(this, "لا يوجد كود مريض نشط", Toast.LENGTH_SHORT).show(); return; }
                 String url = getBaseList() + "?patientid=" + encode(currentWebId) +
                         ("الكل".equals(m) ? "" : "&modality=" + m.toLowerCase(Locale.US));
@@ -1582,7 +1990,7 @@ public class MainActivity extends Activity {
         liveFilterPanel.setOrientation(LinearLayout.VERTICAL);
         liveFilterPanel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         liveFilterPanel.setPadding(dp(12), dp(10), dp(12), dp(10));
-        liveFilterPanel.setBackground(roundedBg(Color.parseColor("#EE0F172A"), 14, Color.parseColor("#38BDF8"), 1));
+        liveFilterPanel.setBackground(roundedBg(Color.parseColor(colDialogBg), 18, Color.parseColor(colAccent), 1));
         liveFilterPanel.setVisibility(View.GONE);
 
         LinearLayout head = new LinearLayout(this);
@@ -1590,13 +1998,14 @@ public class MainActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
         title.setText("تحكم الأشعة (إضاءة / تباين)");
-        title.setTextColor(Color.parseColor("#38BDF8"));
+        title.setTextColor(Color.parseColor(colAccent));
         title.setTextSize(12f); title.setTypeface(null, Typeface.BOLD);
         title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView btnReset = new TextView(this);
         btnReset.setText("إعادة ضبط"); btnReset.setTextColor(Color.parseColor("#FDE68A"));
         btnReset.setTextSize(11f); btnReset.setPadding(dp(6), dp(2), dp(6), dp(2));
+        btnReset.setClickable(true);
         btnReset.setOnClickListener(v -> {
             liveBrightness = 100; liveContrast = 100; liveGrayscale = 0; liveInvert = false;
             applyLiveCssFilters(); Toast.makeText(this, "تمت إعادة الضبط", Toast.LENGTH_SHORT).show();
@@ -1605,6 +2014,7 @@ public class MainActivity extends Activity {
         TextView btnClose = new TextView(this);
         btnClose.setText("  ✕"); btnClose.setTextColor(Color.parseColor("#FCA5A5"));
         btnClose.setTextSize(14f); btnClose.setTypeface(null, Typeface.BOLD);
+        btnClose.setClickable(true);
         btnClose.setOnClickListener(v -> liveFilterPanel.setVisibility(View.GONE));
 
         head.addView(title); head.addView(btnReset); head.addView(btnClose);
@@ -1615,11 +2025,11 @@ public class MainActivity extends Activity {
 
         HorizontalScrollView hsv = new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false);
         LinearLayout presets = new LinearLayout(this); presets.setOrientation(LinearLayout.HORIZONTAL); presets.setPadding(0, dp(6), 0, 0);
-        presets.addView(makeToolBtn("عظام", "#0369A1", () -> { liveBrightness = 105; liveContrast = 165; liveGrayscale = 100; liveInvert = false; applyLiveCssFilters(); }));
-        presets.addView(makeToolBtn("رئة/صدر", "#0F766E", () -> { liveBrightness = 95; liveContrast = 140; liveGrayscale = 100; liveInvert = false; applyLiveCssFilters(); }));
-        presets.addView(makeToolBtn("مخ", "#4338CA", () -> { liveBrightness = 100; liveContrast = 155; liveGrayscale = 100; liveInvert = false; applyLiveCssFilters(); }));
-        presets.addView(makeToolBtn("أنسجة", "#334155", () -> { liveBrightness = 95; liveContrast = 125; liveGrayscale = 0; liveInvert = false; applyLiveCssFilters(); }));
-        presets.addView(makeToolBtn("Invert", "#7C3AED", () -> { liveInvert = !liveInvert; applyLiveCssFilters(); }));
+        presets.addView(makeToolBtn("عظام", colSurface, () -> { liveBrightness = 105; liveContrast = 165; liveGrayscale = 100; liveInvert = false; applyLiveCssFilters(); }));
+        presets.addView(makeToolBtn("رئة/صدر", colSurface, () -> { liveBrightness = 95; liveContrast = 140; liveGrayscale = 100; liveInvert = false; applyLiveCssFilters(); }));
+        presets.addView(makeToolBtn("مخ", colSurface, () -> { liveBrightness = 100; liveContrast = 155; liveGrayscale = 100; liveInvert = false; applyLiveCssFilters(); }));
+        presets.addView(makeToolBtn("أنسجة", colSurface, () -> { liveBrightness = 95; liveContrast = 125; liveGrayscale = 0; liveInvert = false; applyLiveCssFilters(); }));
+        presets.addView(makeToolBtn("Invert", colAccentSoft, () -> { liveInvert = !liveInvert; applyLiveCssFilters(); }));
         hsv.addView(presets); liveFilterPanel.addView(hsv);
         return liveFilterPanel;
     }
@@ -1629,21 +2039,21 @@ public class MainActivity extends Activity {
         floatingScrollPad.setOrientation(LinearLayout.VERTICAL);
         floatingScrollPad.setGravity(Gravity.CENTER);
         floatingScrollPad.setPadding(dp(4), dp(6), dp(4), dp(6));
-        floatingScrollPad.setBackground(roundedBg(Color.parseColor("#880F172A"), 16, Color.parseColor("#5538BDF8"), 1));
+        floatingScrollPad.setBackground(roundedBg(Color.parseColor(colDialogBg), 18, Color.parseColor(colBorder), 1));
         floatingScrollPad.setVisibility(isSettingEnabled(SET_SCROLL_PAD, true) ? View.VISIBLE : View.GONE);
 
         Button btnUp = new Button(this); btnUp.setText("▲"); btnUp.setTextColor(Color.WHITE); btnUp.setTextSize(14f);
-        btnUp.setBackground(roundedBg(Color.parseColor("#AA1E293B"), 10, 0, 0));
+        btnUp.setBackground(roundedBg(Color.parseColor(colSurface), 11, Color.parseColor(colBorder), 1));
         btnUp.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(42)));
         btnUp.setOnClickListener(v -> { vibrateShort(v); sendViewerSliceStep(-1); });
 
-        Button btnPlay = new Button(this); btnPlay.setText("▶"); btnPlay.setTextColor(Color.parseColor("#38BDF8")); btnPlay.setTextSize(12f);
-        btnPlay.setBackground(roundedBg(Color.parseColor("#AA1E293B"), 10, 0, 0));
+        Button btnPlay = new Button(this); btnPlay.setText("▶"); btnPlay.setTextColor(Color.parseColor(colAccent)); btnPlay.setTextSize(12f);
+        btnPlay.setBackground(roundedBg(Color.parseColor(colAccentSoft), 11, Color.parseColor(colAccent), 1));
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(dp(38), dp(34)); pLp.topMargin = dp(4); pLp.bottomMargin = dp(4); btnPlay.setLayoutParams(pLp);
         btnPlay.setOnClickListener(v -> toggleCinePlay(btnPlay));
 
         Button btnDown = new Button(this); btnDown.setText("▼"); btnDown.setTextColor(Color.WHITE); btnDown.setTextSize(14f);
-        btnDown.setBackground(roundedBg(Color.parseColor("#AA1E293B"), 10, 0, 0));
+        btnDown.setBackground(roundedBg(Color.parseColor(colSurface), 11, Color.parseColor(colBorder), 1));
         btnDown.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(42)));
         btnDown.setOnClickListener(v -> { vibrateShort(v); sendViewerSliceStep(1); });
 
@@ -1783,8 +2193,8 @@ public class MainActivity extends Activity {
         activeTabIndex = idx;
         internalWebView1.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
         internalWebView2.setVisibility(idx == 2 ? View.VISIBLE : View.GONE);
-        if (tab1Wrap != null) tab1Wrap.setBackground(roundedBg(Color.parseColor(idx == 1 ? "#2563EB" : "#1E293B"), 8, Color.parseColor(idx == 1 ? "#60A5FA" : "#334155"), 1));
-        if (tab2Wrap != null) tab2Wrap.setBackground(roundedBg(Color.parseColor(idx == 2 ? "#2563EB" : "#1E293B"), 8, Color.parseColor(idx == 2 ? "#60A5FA" : "#334155"), 1));
+        if (tab1Wrap != null) tab1Wrap.setBackground(roundedBg(Color.parseColor(idx == 1 ? colAccentSoft : colCard), 10, Color.parseColor(idx == 1 ? colAccent : colBorder), 1));
+        if (tab2Wrap != null) tab2Wrap.setBackground(roundedBg(Color.parseColor(idx == 2 ? colAccentSoft : colCard), 10, Color.parseColor(idx == 2 ? colAccent : colBorder), 1));
         currentWebTitle = (idx == 2) ? tab2Title : tab1Title;
         currentWebUrl = (idx == 2) ? tab2Url : tab1Url;
         currentWebId = (idx == 2) ? tab2Id : tab1Id;
@@ -1869,60 +2279,59 @@ public class MainActivity extends Activity {
                 "⚡ مسح كاش المتصفح الداخلي",
                 "🔐 إعادة ضبط الجلسة (تسجيل خروج)"
         };
-        new AlertDialog.Builder(this).setTitle("خيارات المتصفح المتقدم v4.6")
-                .setItems(items, (d1, w) -> {
-                    WebView wv = getActiveInternalWebView();
-                    String url = (wv != null && wv.getUrl() != null && !wv.getUrl().equals("about:blank")) ? wv.getUrl() : currentWebUrl;
-                    switch (w) {
-                        case 0: toggleLiveFilterPanel(); break;
-                        case 1: toggleDesktopMode(); break;
-                        case 2: captureWebViewSnapshot(); break;
-                        case 3: showFindInPageDialog(); break;
-                        case 4:
-                            if (wv != null) {
-                                String[] zs = {"50% (عرض كامل)", "75%", "100% (افتراضي)", "125% (مكبّر)"};
-                                int[] vals = {50, 75, 100, 125};
-                                new AlertDialog.Builder(this).setTitle("نسبة الزووم").setItems(zs, (d2, i) -> { wv.getSettings().setTextZoom(vals[i]); wv.setInitialScale(vals[i]); }).show();
-                            }
-                            break;
-                        case 5: toggleAutoRefresh(); break;
-                        case 6: moveCurrentUrlToOtherTab(); break;
-                        case 7:
-                            if (wv != null && !currentWebId.isEmpty()) {
-                                boolean inViewer = url.toLowerCase(Locale.US).contains("#/viewer");
-                                wv.loadUrl((inViewer ? getBaseList() : getBaseViewer()) + "?patientid=" + encode(currentWebId));
-                            } else Toast.makeText(this, "لا يوجد كود مريض نشط", Toast.LENGTH_SHORT).show();
-                            break;
-                        case 8:
-                            if (wv != null && Build.VERSION.SDK_INT >= 19) {
-                                try {
-                                    android.print.PrintManager pm = (android.print.PrintManager) getSystemService(Context.PRINT_SERVICE);
-                                    if (pm != null) pm.print("SONIC_KEM_Page", wv.createPrintDocumentAdapter("SONIC_KEM"), null);
-                                } catch (Exception e) { Toast.makeText(this, "تعذر فتح الطباعة", Toast.LENGTH_SHORT).show(); }
-                            }
-                            break;
-                        case 9: if (!url.isEmpty()) copyToClipboard(url); break;
-                        case 10: if (!url.isEmpty()) shareText(url); break;
-                        case 11: if (!url.isEmpty()) openExternalBrowser(url); break;
-                        case 12: clearInternalTab(activeTabIndex); break;
-                        case 13: clearInternalTab(1); clearInternalTab(2); break;
-                        case 14:
-                            if (internalWebView1 != null) internalWebView1.clearCache(true);
-                            if (internalWebView2 != null) internalWebView2.clearCache(true);
-                            Toast.makeText(this, "تم مسح كاش المتصفح بنجاح", Toast.LENGTH_SHORT).show();
-                            break;
-                        case 15:
-                            CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush();
-                            updateSessionBadge(true); Toast.makeText(this, "تم مسح الجلسة — سجّل الدخول من جديد", Toast.LENGTH_LONG).show();
-                            break;
+        showGlassMenuDialog("خيارات المتصفح المتقدم", "أدوات سريعة للعرض والتحكم والطباعة", items, w -> {
+            WebView wv = getActiveInternalWebView();
+            String url = (wv != null && wv.getUrl() != null && !wv.getUrl().equals("about:blank")) ? wv.getUrl() : currentWebUrl;
+            switch (w) {
+                case 0: toggleLiveFilterPanel(); break;
+                case 1: toggleDesktopMode(); break;
+                case 2: captureWebViewSnapshot(); break;
+                case 3: showFindInPageDialog(); break;
+                case 4:
+                    if (wv != null) {
+                        String[] zs = {"50% (عرض كامل)", "75%", "100% (افتراضي)", "125% (مكبّر)"};
+                        int[] vals = {50, 75, 100, 125};
+                        showGlassMenuDialog("نسبة الزووم", "", zs, i -> { wv.getSettings().setTextZoom(vals[i]); wv.setInitialScale(vals[i]); });
                     }
-                }).setNegativeButton("إغلاق", null).show();
+                    break;
+                case 5: toggleAutoRefresh(); break;
+                case 6: moveCurrentUrlToOtherTab(); break;
+                case 7:
+                    if (wv != null && !currentWebId.isEmpty()) {
+                        boolean inViewer = url.toLowerCase(Locale.US).contains("#/viewer");
+                        wv.loadUrl((inViewer ? getBaseList() : getBaseViewer()) + "?patientid=" + encode(currentWebId));
+                    } else Toast.makeText(this, "لا يوجد كود مريض نشط", Toast.LENGTH_SHORT).show();
+                    break;
+                case 8:
+                    if (wv != null && Build.VERSION.SDK_INT >= 19) {
+                        try {
+                            android.print.PrintManager pm = (android.print.PrintManager) getSystemService(Context.PRINT_SERVICE);
+                            if (pm != null) pm.print("SONIC_KEM_Page", wv.createPrintDocumentAdapter("SONIC_KEM"), null);
+                        } catch (Exception e) { Toast.makeText(this, "تعذر فتح الطباعة", Toast.LENGTH_SHORT).show(); }
+                    }
+                    break;
+                case 9: if (!url.isEmpty()) copyToClipboard(url); break;
+                case 10: if (!url.isEmpty()) shareText(url); break;
+                case 11: if (!url.isEmpty()) openExternalBrowser(url); break;
+                case 12: clearInternalTab(activeTabIndex); break;
+                case 13: clearInternalTab(1); clearInternalTab(2); break;
+                case 14:
+                    if (internalWebView1 != null) internalWebView1.clearCache(true);
+                    if (internalWebView2 != null) internalWebView2.clearCache(true);
+                    Toast.makeText(this, "تم مسح كاش المتصفح بنجاح", Toast.LENGTH_SHORT).show();
+                    break;
+                case 15:
+                    CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush();
+                    updateSessionBadge(true); Toast.makeText(this, "تم مسح الجلسة — سجّل الدخول من جديد", Toast.LENGTH_LONG).show();
+                    break;
+            }
+        });
     }
 
     private Button makeToolBtn(String label, String bgHex, Runnable action) {
         Button b = new Button(this);
         b.setText(label); b.setAllCaps(false); b.setTextColor(Color.WHITE); b.setTextSize(11f); b.setTypeface(null, Typeface.BOLD);
-        b.setBackground(roundedBg(Color.parseColor(bgHex), 8, Color.parseColor("#334155"), 1));
+        b.setBackground(roundedBg(Color.parseColor(bgHex), 10, Color.parseColor(colBorder), 1));
         b.setPadding(dp(10), 0, dp(10), 0);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
         lp.setMarginEnd(dp(5)); b.setLayoutParams(lp);
@@ -1932,40 +2341,42 @@ public class MainActivity extends Activity {
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     private void setupInternalBrowserOverlay() {
-        webOverlay = new LinearLayout(this); webOverlay.setOrientation(LinearLayout.VERTICAL); webOverlay.setBackgroundColor(Color.parseColor(colBg)); webOverlay.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); webOverlay.setVisibility(View.GONE);
+        webOverlay = new LinearLayout(this); webOverlay.setOrientation(LinearLayout.VERTICAL); webOverlay.setBackground(glassBackdrop()); webOverlay.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); webOverlay.setVisibility(View.GONE);
 
-        webTopBar = new LinearLayout(this); webTopBar.setOrientation(LinearLayout.HORIZONTAL); webTopBar.setBackgroundColor(Color.parseColor(colCard)); webTopBar.setGravity(Gravity.CENTER_VERTICAL); webTopBar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        webTopBar = new LinearLayout(this); webTopBar.setOrientation(LinearLayout.HORIZONTAL); webTopBar.setBackgroundColor(Color.parseColor(isAmoledTheme ? "#000000" : colBg)); webTopBar.setGravity(Gravity.CENTER_VERTICAL); webTopBar.setPadding(dp(8), dp(6), dp(8), dp(6));
         Button btnCloseWeb = new Button(this); btnCloseWeb.setText("رجوع"); btnCloseWeb.setAllCaps(false); btnCloseWeb.setTextColor(Color.parseColor("#F8FAFC")); btnCloseWeb.setTextSize(11.5f);
-        btnCloseWeb.setBackground(roundedBg(Color.parseColor("#1E293B"), 9, Color.parseColor("#334155"), 1)); btnCloseWeb.setPadding(dp(10), 0, dp(10), 0);
-        btnCloseWeb.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34))); btnCloseWeb.setOnClickListener(v -> closeInternalBrowser());
+        btnCloseWeb.setBackground(roundedBg(Color.parseColor(colSurface), 10, Color.parseColor(colBorder), 1)); btnCloseWeb.setPadding(dp(10), 0, dp(10), 0);
+        btnCloseWeb.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34))); btnCloseWeb.setOnClickListener(v -> { vibrateShort(v); closeInternalBrowser(); });
 
-        tvWebTitle = new TextView(this); tvWebTitle.setText("SONIC KEM"); tvWebTitle.setTextColor(Color.parseColor("#FDE68A")); tvWebTitle.setTextSize(12.5f); tvWebTitle.setTypeface(null, Typeface.BOLD);
+        tvWebTitle = new TextView(this); tvWebTitle.setText("SONIC KEM"); tvWebTitle.setTextColor(Color.parseColor(colAccent)); tvWebTitle.setTextSize(12.5f); tvWebTitle.setTypeface(null, Typeface.BOLD);
         tvWebTitle.setGravity(Gravity.CENTER); tvWebTitle.setMaxLines(1); tvWebTitle.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f); tLp.setMargins(dp(6), 0, dp(6), 0); tvWebTitle.setLayoutParams(tLp);
 
         Button btnShareFromWeb = new Button(this); btnShareFromWeb.setText("مشاركة"); btnShareFromWeb.setAllCaps(false); btnShareFromWeb.setTextColor(Color.WHITE); btnShareFromWeb.setTextSize(11f); btnShareFromWeb.setTypeface(null, Typeface.BOLD);
-        btnShareFromWeb.setBackground(roundedBg(Color.parseColor("#7C3AED"), 9, 0, 0)); btnShareFromWeb.setPadding(dp(8), 0, dp(8), 0);
+        btnShareFromWeb.setBackground(roundedBg(Color.parseColor("#557C3AED"), 10, Color.parseColor("#88A78BFA"), 1)); btnShareFromWeb.setPadding(dp(10), 0, dp(10), 0);
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)); swLp.setMarginEnd(dp(4)); btnShareFromWeb.setLayoutParams(swLp);
-        btnShareFromWeb.setOnClickListener(v -> { WebView wv = getActiveInternalWebView(); if (wv != null) wv.evaluateJavascript(EXTRACT_ID_FOR_SHARE_JS, null); });
+        btnShareFromWeb.setOnClickListener(v -> { vibrateShort(v); WebView wv = getActiveInternalWebView(); if (wv != null) wv.evaluateJavascript(EXTRACT_ID_FOR_SHARE_JS, null); });
 
         Button btnMoreWeb = new Button(this); btnMoreWeb.setText("⋮"); btnMoreWeb.setTextColor(Color.parseColor(colAccent)); btnMoreWeb.setTextSize(16f); btnMoreWeb.setTypeface(null, Typeface.BOLD);
-        btnMoreWeb.setBackground(roundedBg(Color.parseColor("#1E293B"), 9, Color.parseColor("#334155"), 1)); btnMoreWeb.setPadding(0, 0, 0, 0);
+        btnMoreWeb.setBackground(roundedBg(Color.parseColor(colSurface), 10, Color.parseColor(colBorder), 1)); btnMoreWeb.setPadding(0, 0, 0, 0);
         btnMoreWeb.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
-        btnMoreWeb.setOnClickListener(v -> showBrowserMoreMenu());
+        btnMoreWeb.setOnClickListener(v -> { vibrateShort(v); showBrowserMoreMenu(); });
 
         webTopBar.addView(btnCloseWeb); webTopBar.addView(tvWebTitle); webTopBar.addView(btnShareFromWeb); webTopBar.addView(btnMoreWeb);
 
-        multiTabBar = new LinearLayout(this); multiTabBar.setOrientation(LinearLayout.HORIZONTAL); multiTabBar.setBackgroundColor(Color.parseColor(colBg)); multiTabBar.setPadding(dp(6), dp(4), dp(6), dp(4));
+        multiTabBar = new LinearLayout(this); multiTabBar.setOrientation(LinearLayout.HORIZONTAL); multiTabBar.setBackgroundColor(Color.parseColor(isAmoledTheme ? "#000000" : colBg)); multiTabBar.setPadding(dp(6), dp(3), dp(6), dp(4));
 
         tab1Wrap = new LinearLayout(this); tab1Wrap.setOrientation(LinearLayout.HORIZONTAL); tab1Wrap.setGravity(Gravity.CENTER_VERTICAL);
         tab1Wrap.setLayoutParams(new LinearLayout.LayoutParams(0, dp(34), 1f));
         btnTab1 = new TextView(this); btnTab1.setText(tab1Title); btnTab1.setTextColor(Color.WHITE); btnTab1.setTextSize(11f); btnTab1.setMaxLines(1); btnTab1.setEllipsize(TextUtils.TruncateAt.END);
         btnTab1.setGravity(Gravity.CENTER); btnTab1.setPadding(dp(6), 0, dp(2), 0);
         btnTab1.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-        btnTab1.setOnClickListener(v -> switchInternalTab(1));
+        btnTab1.setClickable(true);
+        btnTab1.setOnClickListener(v -> { vibrateShort(v); switchInternalTab(1); });
         btnTab1Close = new TextView(this); btnTab1Close.setText("✕"); btnTab1Close.setTextColor(Color.parseColor("#FCA5A5")); btnTab1Close.setTextSize(12f); btnTab1Close.setTypeface(null, Typeface.BOLD);
         btnTab1Close.setGravity(Gravity.CENTER); btnTab1Close.setPadding(dp(8), 0, dp(8), 0);
-        btnTab1Close.setOnClickListener(v -> clearInternalTab(1));
+        btnTab1Close.setClickable(true);
+        btnTab1Close.setOnClickListener(v -> { vibrateShort(v); clearInternalTab(1); });
         tab1Wrap.addView(btnTab1); tab1Wrap.addView(btnTab1Close);
 
         tab2Wrap = new LinearLayout(this); tab2Wrap.setOrientation(LinearLayout.HORIZONTAL); tab2Wrap.setGravity(Gravity.CENTER_VERTICAL);
@@ -1973,15 +2384,18 @@ public class MainActivity extends Activity {
         btnTab2 = new TextView(this); btnTab2.setText(tab2Title); btnTab2.setTextColor(Color.WHITE); btnTab2.setTextSize(11f); btnTab2.setMaxLines(1); btnTab2.setEllipsize(TextUtils.TruncateAt.END);
         btnTab2.setGravity(Gravity.CENTER); btnTab2.setPadding(dp(6), 0, dp(2), 0);
         btnTab2.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-        btnTab2.setOnClickListener(v -> switchInternalTab(2));
+        btnTab2.setClickable(true);
+        btnTab2.setOnClickListener(v -> { vibrateShort(v); switchInternalTab(2); });
         btnTab2Close = new TextView(this); btnTab2Close.setText("✕"); btnTab2Close.setTextColor(Color.parseColor("#FCA5A5")); btnTab2Close.setTextSize(12f); btnTab2Close.setTypeface(null, Typeface.BOLD);
         btnTab2Close.setGravity(Gravity.CENTER); btnTab2Close.setPadding(dp(8), 0, dp(8), 0);
-        btnTab2Close.setOnClickListener(v -> clearInternalTab(2));
+        btnTab2Close.setClickable(true);
+        btnTab2Close.setOnClickListener(v -> { vibrateShort(v); clearInternalTab(2); });
         tab2Wrap.addView(btnTab2); tab2Wrap.addView(btnTab2Close);
 
         multiTabBar.addView(tab1Wrap); multiTabBar.addView(tab2Wrap);
 
         webProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); webProgressBar.setMax(100);
+        if (Build.VERSION.SDK_INT >= 21) webProgressBar.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.parseColor(colAccent)));
         webProgressBar.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(3))); webProgressBar.setVisibility(View.GONE);
 
         FrameLayout webFrame = new FrameLayout(this);
@@ -2000,16 +2414,16 @@ public class MainActivity extends Activity {
         fpLp.gravity = Gravity.BOTTOM; fpLp.setMargins(dp(10), 0, dp(10), dp(10));
         webFrame.addView(createLiveFilterControlPanel(), fpLp);
 
-        webBottomScroll = new HorizontalScrollView(this); webBottomScroll.setHorizontalScrollBarEnabled(false); webBottomScroll.setBackgroundColor(Color.parseColor(colCard));
-        webBottomBar = new LinearLayout(this); webBottomBar.setOrientation(LinearLayout.HORIZONTAL); webBottomBar.setPadding(dp(6), dp(5), dp(6), dp(5));
+        webBottomScroll = new HorizontalScrollView(this); webBottomScroll.setHorizontalScrollBarEnabled(false); webBottomScroll.setBackgroundColor(Color.parseColor(isAmoledTheme ? "#000000" : colBg));
+        webBottomBar = new LinearLayout(this); webBottomBar.setOrientation(LinearLayout.HORIZONTAL); webBottomBar.setPadding(dp(6), dp(6), dp(6), dp(6));
 
-        webBottomBar.addView(makeToolBtn("‹ رجوع", "#1E293B", () -> { WebView wv = getActiveInternalWebView(); if (wv != null && wv.canGoBack()) wv.goBack(); }));
-        webBottomBar.addView(makeToolBtn("تقدم ›", "#1E293B", () -> { WebView wv = getActiveInternalWebView(); if (wv != null && wv.canGoForward()) wv.goForward(); }));
-        webBottomBar.addView(makeToolBtn("🎨 تحكم/فلاتر", "#4338CA", this::toggleLiveFilterPanel));
-        webBottomBar.addView(makeToolBtn("📸 لقطة", "#0F766E", this::captureWebViewSnapshot));
-        webBottomBar.addView(makeToolBtn("↻ تحديث", "#1E293B", () -> { WebView wv = getActiveInternalWebView(); if (wv != null) { CookieManager.getInstance().flush(); wv.reload(); } }));
-        webBottomBar.addView(makeToolBtn("■ إيقاف", "#7C2D12", () -> { WebView wv = getActiveInternalWebView(); if (wv != null) wv.stopLoading(); }));
-        webBottomBar.addView(makeToolBtn("مقارنة", "#0369A1", () -> {
+        webBottomBar.addView(makeToolBtn("‹ رجوع", colSurface, () -> { WebView wv = getActiveInternalWebView(); if (wv != null && wv.canGoBack()) wv.goBack(); }));
+        webBottomBar.addView(makeToolBtn("تقدم ›", colSurface, () -> { WebView wv = getActiveInternalWebView(); if (wv != null && wv.canGoForward()) wv.goForward(); }));
+        webBottomBar.addView(makeToolBtn("🎨 تحكم/فلاتر", colAccentSoft, this::toggleLiveFilterPanel));
+        webBottomBar.addView(makeToolBtn("📸 لقطة", "#330F766E", this::captureWebViewSnapshot));
+        webBottomBar.addView(makeToolBtn("↻ تحديث", colSurface, () -> { WebView wv = getActiveInternalWebView(); if (wv != null) { CookieManager.getInstance().flush(); wv.reload(); } }));
+        webBottomBar.addView(makeToolBtn("■ إيقاف", "#3A7C2D12", () -> { WebView wv = getActiveInternalWebView(); if (wv != null) wv.stopLoading(); }));
+        webBottomBar.addView(makeToolBtn("مقارنة", "#330369A1", () -> {
             if (!currentWebId.isEmpty()) {
                 switchInternalTab(2);
                 String u = getBaseList() + "?patientid=" + encode(currentWebId);
@@ -2017,18 +2431,18 @@ public class MainActivity extends Activity {
                 btnTab2.setText(tab2Title); internalWebView2.loadUrl(u);
             } else Toast.makeText(this, "لا يوجد كود مريض نشط", Toast.LENGTH_SHORT).show();
         }));
-        webBottomBar.addView(makeToolBtn("List اليوم", "#0F766E", () -> { WebView wv = getActiveInternalWebView(); if (wv != null) wv.loadUrl(getBaseList() + "?studydate=today"); }));
-        webBottomBar.addView(makeToolBtn("مسح التبويب", "#991B1B", () -> clearInternalTab(activeTabIndex)));
-        webBottomBar.addView(makeToolBtn("Desktop", "#334155", this::toggleDesktopMode));
-        webBottomBar.addView(makeToolBtn("ملء الشاشة", "#1E293B", this::toggleFullscreen));
-        webBottomBar.addView(makeToolBtn("سطوع", "#1E293B", this::cycleBrightness));
-        webBottomBar.addView(makeToolBtn("تدوير", "#0F766E", () -> {
+        webBottomBar.addView(makeToolBtn("List اليوم", "#330F766E", () -> { WebView wv = getActiveInternalWebView(); if (wv != null) wv.loadUrl(getBaseList() + "?studydate=today"); }));
+        webBottomBar.addView(makeToolBtn("مسح التبويب", "#44991B1B", () -> clearInternalTab(activeTabIndex)));
+        webBottomBar.addView(makeToolBtn("Desktop", colSurface, this::toggleDesktopMode));
+        webBottomBar.addView(makeToolBtn("ملء الشاشة", colSurface, this::toggleFullscreen));
+        webBottomBar.addView(makeToolBtn("سطوع", colSurface, this::cycleBrightness));
+        webBottomBar.addView(makeToolBtn("تدوير", colSurface, () -> {
             isLandscape = !isLandscape;
             setRequestedOrientation(isLandscape ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         }));
-        webBottomBar.addView(makeToolBtn("نسخ الرابط", "#1E293B", () -> { WebView wv = getActiveInternalWebView(); if (wv != null && wv.getUrl() != null && !wv.getUrl().equals("about:blank")) copyToClipboard(wv.getUrl()); }));
-        webBottomBar.addView(makeToolBtn("+ تكبير", "#1E293B", () -> { WebView wv = getActiveInternalWebView(); if (wv != null) wv.zoomIn(); }));
-        webBottomBar.addView(makeToolBtn("− تصغير", "#1E293B", () -> { WebView wv = getActiveInternalWebView(); if (wv != null) wv.zoomOut(); }));
+        webBottomBar.addView(makeToolBtn("نسخ الرابط", colSurface, () -> { WebView wv = getActiveInternalWebView(); if (wv != null && wv.getUrl() != null && !wv.getUrl().equals("about:blank")) copyToClipboard(wv.getUrl()); }));
+        webBottomBar.addView(makeToolBtn("+ تكبير", colSurface, () -> { WebView wv = getActiveInternalWebView(); if (wv != null) wv.zoomIn(); }));
+        webBottomBar.addView(makeToolBtn("− تصغير", colSurface, () -> { WebView wv = getActiveInternalWebView(); if (wv != null) wv.zoomOut(); }));
 
         webBottomScroll.addView(webBottomBar);
 
@@ -2039,24 +2453,26 @@ public class MainActivity extends Activity {
         webOverlay.addView(webFrame);
         webOverlay.addView(webBottomScroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         switchInternalTab(1);
+        attachSpringToButtons(webOverlay);
         addContentView(webOverlay, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     private void setupBackgroundWebView() {
         bgOverlay = new LinearLayout(this); bgOverlay.setOrientation(LinearLayout.VERTICAL); bgOverlay.setBackgroundColor(Color.parseColor(colBg)); bgOverlay.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); bgOverlay.setVisibility(View.INVISIBLE);
-        LinearLayout topBar = new LinearLayout(this); topBar.setOrientation(LinearLayout.HORIZONTAL); topBar.setBackgroundColor(Color.parseColor(colCard)); topBar.setGravity(Gravity.CENTER_VERTICAL); topBar.setPadding(dp(10), dp(10), dp(10), dp(10));
+        LinearLayout topBar = new LinearLayout(this); topBar.setOrientation(LinearLayout.HORIZONTAL); topBar.setBackgroundColor(Color.parseColor(isAmoledTheme ? "#000000" : colBg)); topBar.setGravity(Gravity.CENTER_VERTICAL); topBar.setPadding(dp(10), dp(10), dp(10), dp(10));
         Button btnHideBg = new Button(this); btnHideBg.setText("إخفاء"); btnHideBg.setAllCaps(false); btnHideBg.setTextColor(Color.parseColor("#F8FAFC")); btnHideBg.setTextSize(13f);
-        btnHideBg.setBackground(roundedBg(Color.parseColor("#1E293B"), 10, Color.parseColor("#334155"), 1)); btnHideBg.setPadding(dp(14), 0, dp(14), 0);
-        btnHideBg.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38))); btnHideBg.setOnClickListener(v -> bgOverlay.setVisibility(View.INVISIBLE));
+        btnHideBg.setBackground(roundedBg(Color.parseColor(colSurface), 10, Color.parseColor(colBorder), 1)); btnHideBg.setPadding(dp(14), 0, dp(14), 0);
+        btnHideBg.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38))); btnHideBg.setOnClickListener(v -> { vibrateShort(v); bgOverlay.setVisibility(View.INVISIBLE); });
         tvBgStatus = new TextView(this); tvBgStatus.setText("شاشة الخلفية"); tvBgStatus.setTextColor(Color.parseColor(colAccent)); tvBgStatus.setTextSize(12f); tvBgStatus.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f); statusLp.setMargins(dp(6), 0, dp(6), 0); tvBgStatus.setLayoutParams(statusLp);
         Button btnRetryBg = new Button(this); btnRetryBg.setText("استخراج الآن"); btnRetryBg.setAllCaps(false); btnRetryBg.setTextColor(Color.WHITE); btnRetryBg.setTextSize(13f); btnRetryBg.setTypeface(null, Typeface.BOLD);
-        btnRetryBg.setBackground(roundedBg(Color.parseColor("#10B981"), 10, 0, 0)); btnRetryBg.setPadding(dp(12), 0, dp(12), 0);
-        btnRetryBg.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38))); btnRetryBg.setOnClickListener(v -> { isExtracting = true; injectBgScript(); });
+        btnRetryBg.setBackground(roundedBg(Color.parseColor("#4410B981"), 10, Color.parseColor("#8834D399"), 1)); btnRetryBg.setPadding(dp(12), 0, dp(12), 0);
+        btnRetryBg.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38))); btnRetryBg.setOnClickListener(v -> { vibrateShort(v); isExtracting = true; injectBgScript(); });
         topBar.addView(btnHideBg); topBar.addView(tvBgStatus); topBar.addView(btnRetryBg);
         bgWebView = new WebView(this); bgWebView.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         bgOverlay.addView(topBar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)); bgOverlay.addView(bgWebView);
+        attachSpringToButtons(bgOverlay);
         addContentView(bgOverlay, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         CookieManager cookieManager = CookieManager.getInstance(); cookieManager.setAcceptCookie(true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) cookieManager.setAcceptThirdPartyCookies(bgWebView, true);
@@ -2211,6 +2627,7 @@ public class MainActivity extends Activity {
                 prefs.edit().putString(KEY_LAST_LINK, url).putString(KEY_LAST_NAME, currentPatientName).putString(KEY_LAST_ID, currentPatientId).apply();
                 saveToHistory("ID: " + currentPatientId, "Share", getBaseViewer() + "?patientid=" + encode(currentPatientId), currentPatientId, currentPatientName, url);
                 refreshLastLink(); copyToClipboard(url); notifyExtractionComplete(); CookieManager.getInstance().flush();
+                SonicWidgetProvider.refreshAllWidgets(MainActivity.this);
                 if (isBatchRunning && !batchQueue.isEmpty()) handler.postDelayed(MainActivity.this::runNextInBatch, 1200);
             });
         }
@@ -2598,6 +3015,7 @@ public class MainActivity extends Activity {
         saveToHistory(title, mode, url, patientId, patientName, "");
         prefs.edit().putString(KEY_LAST_OPENED_URL, url).putString(KEY_LAST_OPENED_TITLE, !patientName.isEmpty() ? patientName : title).apply();
         refreshLastOpenedChip();
+        SonicWidgetProvider.refreshAllWidgets(this);
         if (useInternalBrowser) {
             handler.removeCallbacksAndMessages(null);
             currentWebUrl = url; currentWebTitle = title; currentWebId = patientId != null ? patientId : "";
@@ -2859,6 +3277,7 @@ public class MainActivity extends Activity {
                 btnRow.addView(bD); card.addView(btnRow); cardWrap.addView(card); historyListLayout.addView(cardWrap);
             }
             if (shown == 0) { TextView e = new TextView(this); e.setText("لا توجد نتائج مطابقة للبحث أو الفلتر"); e.setTextColor(Color.parseColor("#64748B")); e.setTextSize(13.5f); e.setGravity(Gravity.CENTER); e.setPadding(0, dp(24), 0, dp(12)); historyListLayout.addView(e); }
+            attachSpringToButtons(historyListLayout);
         } catch (Exception ignored) {}
     }
 

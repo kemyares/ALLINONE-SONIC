@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#0F172A"
+    android:background="@drawable/widget_glass_bg"
     android:gravity="center_vertical"
+    android:layoutDirection="rtl"
     android:orientation="horizontal"
     android:padding="10dp">
 
@@ -12,26 +14,53 @@
         android:layout_width="0dp"
         android:layout_height="40dp"
         android:layout_weight="1"
-        android:background="#1E293B"
+        android:background="@drawable/widget_glass_pill"
         android:gravity="center_vertical"
+        android:maxLines="1"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
-        android:text="🔍 بحث سريع بكود المريض..."
-        android:textColor="#94A3B8"
-        android:textSize="13sp" />
+        android:text="بحث سريع بكود المريض..."
+        android:textColor="#E2E8F0"
+        android:textSize="12.5sp" />
+
+    <TextView
+        android:id="@+id/widget_btn_camera"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/widget_glass_pill"
+        android:gravity="center"
+        android:text="OCR"
+        android:textColor="#38BDF8"
+        android:textSize="10.5sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_btn_share"
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/widget_glass_btn_violet"
+        android:gravity="center"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:text="Share"
+        android:textColor="#FFFFFF"
+        android:textSize="11.5sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/widget_btn_today"
         android:layout_width="wrap_content"
         android:layout_height="40dp"
         android:layout_marginStart="6dp"
-        android:background="#059669"
+        android:background="@drawable/widget_glass_btn_teal"
         android:gravity="center"
         android:paddingStart="10dp"
         android:paddingEnd="10dp"
         android:text="اليوم"
         android:textColor="#FFFFFF"
-        android:textSize="12sp"
+        android:textSize="11.5sp"
         android:textStyle="bold" />
 
 </LinearLayout>
