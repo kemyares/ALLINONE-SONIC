@@ -1317,6 +1317,47 @@ public class MainActivity extends Activity {
         );
     }
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void applySpringPress(View v) {
+        if (v == null) return;
+        v.setOnTouchListener((view, event) -> {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                view.animate().cancel();
+                view.animate()
+                        .scaleX(0.94f)
+                        .scaleY(0.94f)
+                        .alpha(0.86f)
+                        .setDuration(85)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                        .start();
+            } else if (action == android.view.MotionEvent.ACTION_UP
+                    || action == android.view.MotionEvent.ACTION_CANCEL) {
+                view.animate().cancel();
+                view.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .alpha(1f)
+                        .setDuration(260)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f))
+                        .start();
+            }
+            return false;
+        });
+    }
+
+    private void attachSpringToButtons(View v) {
+        if (v == null) return;
+        if (v instanceof Button || v instanceof android.widget.ImageButton) {
+            applySpringPress(v);
+        } else if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                attachSpringToButtons(vg.getChildAt(i));
+            }
+        }
+    }
+
     // ==================== MAIN UI ====================
 
     private void buildProUI() {
@@ -1414,7 +1455,9 @@ public class MainActivity extends Activity {
         bottomThumbBar.addView(tbPaste); bottomThumbBar.addView(tbCam); bottomThumbBar.addView(tbBatch); bottomThumbBar.addView(tbShare);
         root.addView(bottomThumbBar);
 
-        rootFrame.addView(root); setContentView(rootFrame);
+        rootFrame.addView(root);
+        attachSpringToButtons(rootFrame);
+        setContentView(rootFrame);
     }
 
     private void setBrowserMode(boolean internal) {
